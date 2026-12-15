@@ -1,0 +1,1 @@
+"""HireSmart API package."""

@@ -1,0 +1,9 @@
+{
+  "name": "hiresmart-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Explainable CV intelligence and recruitment management platform",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
