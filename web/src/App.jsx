@@ -86,7 +86,9 @@ function Auth({ onSuccess }) {
   }
   return <div className="auth-page"><aside className="landscape" aria-label="HireSmart">
       <Brand />
+      <div className="hero-kicker"><i/> Evidence-led hiring platform</div>
       <div className="pitch">Find your way<br/><em>forward.</em></div>
+      <p className="pitch-note">Sharper CVs for candidates. Clearer decisions for recruiters.</p>
     </aside>
     <main className="auth-card">
     <Brand />

@@ -8,7 +8,7 @@ export function Brand() {
     <rect width="44" height="44" rx="13" fill="#007568"/>
     <path d="M10 32V21l10-9v11l-10 9zm13 0V21l11-10v11L23 32z" fill="white"/>
     <circle cx="30" cy="31" r="4" fill="#ffaf72"/>
-  </svg>HireSmart</div>;
+  </svg><span className="brand-word"><b>Hire</b><strong>Smart</strong></span></div>;
 }
 
 export function Sidebar({ nav, view, navigate, user, logout }) {
