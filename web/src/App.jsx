@@ -1,6 +1,6 @@
 import '@fontsource-variable/manrope/index.css';
 import '@fontsource-variable/dm-sans/index.css';
-import { ArrowRight, BriefcaseBusiness, FileText, UsersRound, Plus, Search, Funnel, MoreVertical, CalendarDays, Monitor, MapPin, Bell } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, FileText, UsersRound, Plus, Search, Funnel, MoreVertical, CalendarDays, Monitor, MapPin, Bell, Sparkles, CircleCheck, CircleAlert, Target, Upload, Download, ArrowUpRight } from 'lucide-react';
 import { Brand, Sidebar, AccountField } from './Identity';
 import React, { useEffect, useState } from 'react';
 import CvImprovementStudio from './CvImprovementStudio';
@@ -100,6 +100,95 @@ function Report({ report }) {
     <p className="hint">Weights: required {report.weights.required}%, preferred {report.weights.preferred}%. {report.limitations}</p>
   </section>;
 }
+
+function CandidateDashboard({ user, jobs, applications, resumes, selectedResume, setSelectedResume, selectedJob, setSelectedJob, setView }) {
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisError, setAnalysisError] = useState('');
+  const resumeId = selectedResume || resumes[0]?.id || '';
+  const jobId = selectedJob || jobs[0]?.id || '';
+  useEffect(() => {
+    let active = true;
+    setAnalysis(null); setAnalysisError('');
+    if (!resumeId) return () => { active = false; };
+    api(`/resumes/${resumeId}/improvement${jobId ? `?jobId=${encodeURIComponent(jobId)}` : ''}`)
+      .then((result) => { if (active) setAnalysis(result); })
+      .catch((cause) => { if (active) setAnalysisError(cause.message); });
+    return () => { active = false; };
+  }, [resumeId, jobId]);
+  useEffect(() => {
+    if (!selectedResume && resumes[0]) setSelectedResume(resumes[0].id);
+    if (!selectedJob && jobs[0]) setSelectedJob(jobs[0].id);
+  }, [resumes, jobs, selectedResume, selectedJob, setSelectedResume, setSelectedJob]);
+
+  const text = analysis?.originalText || '';
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const hasEmail = /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(text);
+  const headings = lines.filter((line) => /^(summary|profile|objective|experience|work experience|employment|education|skills|technical skills|projects|certifications)\b/i.test(line)).length;
+  const bullets = lines.filter((line) => /^[-•*▪]/.test(line)).length;
+  const structureChecks = [hasEmail, headings >= 2, bullets >= 2, words >= 80];
+  const structureScore = structureChecks.filter(Boolean).length * 25;
+  const matchScore = analysis?.baselineReport?.score;
+  const displayedScore = Number.isFinite(matchScore) ? matchScore : structureScore;
+  const scoreLabel = Number.isFinite(matchScore) ? `Skill match · ${jobs.find((job) => job.id === jobId)?.title || 'selected role'}` : 'CV structure check';
+  const statuses = [
+    ['Applied', applications.filter((item) => item.status === 'applied').length, 'applied'],
+    ['In review', applications.filter((item) => item.status === 'reviewing').length, 'reviewing'],
+    ['Interview', applications.filter((item) => item.status === 'interview').length, 'interview'],
+    ['Shortlisted', applications.filter((item) => item.status === 'shortlisted').length, 'shortlisted'],
+    ['Not selected', applications.filter((item) => item.status === 'rejected').length, 'rejected'],
+  ];
+  const foundSkills = analysis?.baselineReport ? [...analysis.baselineReport.required, ...analysis.baselineReport.preferred].filter((item) => item.evidence).map((item) => item.skill) : [];
+  const missingSkills = analysis?.missingSkills || [];
+  const checks = [
+    [hasEmail, 'Contact information', hasEmail ? 'An email address was found in the extracted text.' : 'Add a professional email address to your CV.'],
+    [headings >= 2, 'Section headings', headings >= 2 ? `${headings} familiar section headings were found.` : 'Use clear headings such as Experience, Education, and Skills.'],
+    [bullets >= 2, 'Readable bullet points', bullets >= 2 ? `${bullets} bullet points were found.` : 'Use short bullet points to make responsibilities easier to scan.'],
+    [words >= 80, 'Enough readable text', words >= 80 ? `${words.toLocaleString()} words were extracted.` : 'This CV has little extracted text. Check the upload is a text based PDF or DOCX.'],
+  ];
+  function downloadReport() {
+    if (!analysis) return;
+    const contents = [
+      `HireSmart CV review: ${resumes.find((resume) => resume.id === resumeId)?.original_name || 'CV'}`,
+      `Date: ${new Date().toLocaleDateString()}`,
+      `${scoreLabel}: ${displayedScore}%`,
+      '', 'Structure checks:', ...checks.map(([ok, label, detail]) => `${ok ? 'PASS' : 'CHECK'} · ${label} — ${detail}`),
+      ...(Number.isFinite(matchScore) ? ['', 'Skill match note: the score counts exact skill phrases in your CV. It does not assess the quality of your experience or predict hiring outcomes.', `Missing phrases: ${missingSkills.length ? missingSkills.join(', ') : 'None found'}`] : []),
+    ].join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([contents], { type: 'text/plain;charset=utf-8' }));
+    link.download = 'hiresmart-cv-review.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  const openImprove = () => { if (resumeId) setSelectedResume(resumeId); if (jobId) setSelectedJob(jobId); setView(resumeId ? 'improve' : 'profile'); };
+  const openJobs = () => setView('jobs');
+
+  return <div className="candidate-dashboard">
+    <section className="candidate-welcome"><div><span>YOUR CAREER WORKSPACE</span><h1>Good to see you, {user.name.split(' ')[0]}</h1><p>Your CV, applications, and next steps in one place.</p></div><button className="button button-dark" onClick={resumes.length ? openImprove : () => setView('profile')}>{resumes.length ? <FileSearchIcon/> : <Upload size={19}/>} {resumes.length ? 'Review my CV' : 'Upload a CV'}</button></section>
+    <section className="candidate-metrics" aria-label="Your activity">
+      {[[UsersRound, 'Applications', applications.length, 'Track your progress', () => setView('applications')], [BriefcaseBusiness, 'Open jobs', jobs.length, 'Find a role', openJobs], [CalendarDays, 'Interviews', applications.filter((item) => item.status === 'interview').length, 'View your applications', () => setView('applications')], [FileText, 'CVs uploaded', resumes.length, resumes.length ? 'Manage your CVs' : 'Upload your first CV', () => setView('profile')]].map(([Icon, label, count, hint, onClick], index) => <button className={`candidate-metric candidate-metric-${index}`} key={label} onClick={onClick}><span className="candidate-metric-icon"><Icon size={21}/></span><span className="candidate-metric-label">{label}</span><strong>{count}</strong><small>{hint}<ArrowUpRight size={15}/></small></button>)}
+    </section>
+    <section className="candidate-analysis-grid">
+      <article className="candidate-resume-card">
+        <div className="candidate-panel-heading"><div><span className="section-eyebrow">RESUME ANALYZER</span><h2>Your CV, at a glance</h2><p>Practical checks from the text we could read.</p></div><label className="candidate-resume-select"><span>CV</span><select aria-label="Choose a CV to analyze" value={resumeId} onChange={(event) => setSelectedResume(event.target.value)}><option value="">Choose a CV</option>{resumes.map((resume) => <option key={resume.id} value={resume.id}>{resume.original_name}</option>)}</select></label></div>
+        {!resumes.length ? <div className="candidate-no-resume"><span className="candidate-empty-icon"><Upload size={25}/></span><h3>Start with a CV</h3><p>Upload a PDF or DOCX to see readable text checks and compare its skills with a job.</p><button className="button button-dark" onClick={() => setView('profile')}>Upload your CV <ArrowRight size={17}/></button></div> : analysisError ? <p className="error" role="alert">{analysisError}</p> : !analysis ? <div className="candidate-loading">Reading your CV…</div> : <>
+        <div className="candidate-score-layout"><div className="candidate-gauge" style={{'--score': `${displayedScore}%`}} role="img" aria-label={`${displayedScore}% ${scoreLabel}`}><div><strong>{displayedScore}<small>%</small></strong><span>{Number.isFinite(matchScore) ? 'skill match' : 'structure'}</span></div></div><div className="candidate-score-copy"><span className="candidate-score-label"><Target size={17}/>{scoreLabel}</span><h3>{resumes.find((resume) => resume.id === resumeId)?.original_name || 'Your CV'}</h3><p>{Number.isFinite(matchScore) ? `${foundSkills.length} listed skill phrases found for this role.` : `${words.toLocaleString()} words extracted from your CV.`}</p><label className="candidate-job-select">Compare with a job<select aria-label="Compare CV with a job" value={jobId} onChange={(event) => setSelectedJob(event.target.value)}>{jobs.length ? jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>) : <option value="">No open jobs yet</option>}</select></label><div className="candidate-actions"><button className="button button-outline" onClick={downloadReport}><Download size={17}/> Download review</button><button className="button button-outline" onClick={() => setView('profile')}><Upload size={17}/> Upload new CV</button></div></div></div>
+          <p className="candidate-score-note">{Number.isFinite(matchScore) ? 'This score checks exact skill phrases against the selected job. It is not a hiring recommendation.' : 'This is a simple text and structure check, not an ATS score or a prediction of hiring outcomes.'}</p>
+        </>}
+      </article>
+      <aside className="candidate-review-card">
+        <div className="candidate-panel-heading"><div><span className="section-eyebrow">CV CHECKLIST</span><h2>Formatting feedback</h2><p>Small improvements that help people scan your CV.</p></div><span className="candidate-check-count">{checks.filter(([ok]) => ok).length}/{checks.length}</span></div>
+        {!resumes.length || !analysis ? <p className="candidate-check-empty">Upload a CV to see its formatting and readability checks here.</p> : <div className="candidate-checks">{checks.map(([ok, label, detail]) => <div className={`candidate-check ${ok ? 'is-good' : 'needs-review'}`} key={label}><span>{ok ? <CircleCheck size={18}/> : <CircleAlert size={18}/>}</span><div><strong>{label}</strong><p>{detail}</p></div></div>)}</div>}
+        {resumes.length > 0 && analysis && <><div className="candidate-skills"><div><h3>{jobId ? 'Skills found in this CV' : 'Extracted skills'}</h3>{jobId && <span>{jobs.find((job) => job.id === jobId)?.title}</span>}</div><div className="candidate-skill-chips">{foundSkills.slice(0, 8).map((skill) => <span className="skill-found" key={skill}><CircleCheck size={13}/>{skill}</span>)}{missingSkills.slice(0, 5).map((skill) => <span className="skill-missing" key={skill}><Plus size={13}/>{skill}</span>)}{!foundSkills.length && !missingSkills.length && <p>Choose a job to compare your CV with its listed skills.</p>}</div></div><p className="candidate-disclaimer">Add a missing skill only when it reflects experience you can support.</p></>}
+      </aside>
+    </section>
+    <section className="candidate-lower-grid">
+      <article className="candidate-progress-card"><div className="candidate-panel-heading"><div><span className="section-eyebrow">APPLICATIONS</span><h2>Your application progress</h2><p>{applications.length} {applications.length === 1 ? 'application' : 'applications'} submitted so far</p></div><button className="text-link" onClick={() => setView('applications')}>View all <ArrowRight size={16}/></button></div>{applications.length ? <><div className="candidate-progress-bar">{statuses.map(([label, count, key]) => <span key={key} className={`progress-${key}`} style={{width:`${count / applications.length * 100}%`}} title={`${label}: ${count}`}/>)}</div><div className="candidate-stage-list">{statuses.map(([label, count, key]) => <button className="candidate-stage" key={key} onClick={() => setView('applications')}><i className={`stage-dot progress-${key}`}/><span>{label}</span><strong>{count}</strong></button>)}</div></> : <div className="candidate-no-applications"><p>When you apply to a role, you can track its progress here.</p><button className="button button-outline" onClick={openJobs}>Explore open jobs <ArrowRight size={16}/></button></div>}</article>
+      <aside className="candidate-coach-card"><div className="candidate-coach-title"><span><Sparkles size={20}/></span><div><h2>CV coach</h2><p>Next steps based on your CV</p></div></div>{!resumes.length ? <div className="coach-suggestion"><strong>Build your starting point</strong><p>Upload a CV to get useful checks and role-specific skill comparisons.</p><button onClick={() => setView('profile')}>Upload a CV <ArrowRight size={16}/></button></div> : <><div className="coach-suggestion"><strong>{missingSkills.length ? 'Review these job skills' : analysis ? 'Your CV is ready to refine' : 'Review your CV'}</strong><p>{missingSkills.length ? `We did not find ${missingSkills.slice(0, 3).join(', ')} in the extracted text. Add examples only if they are true.` : 'Check the suggestions, then save your own edited CV as a separate version.'}</p><button onClick={openImprove}>Open CV improvement <ArrowRight size={16}/></button></div><div className="coach-prompt-list"><button onClick={openJobs}><BriefcaseBusiness size={16}/> Find roles that fit your skills <ArrowRight size={15}/></button><button onClick={openImprove}><FileText size={16}/> Make my CV easier to scan <ArrowRight size={15}/></button></div></>}</aside>
+    </section>
+  </div>;
+}
+
+function FileSearchIcon() { return <FileText size={19}/>; }
 
 function RecruiterPipeline({ jobs, applications, busy, setBusy, setError, refresh, send, viewApplicationResume, applicationDetail, setApplicationDetail, onPostJob }) {
   const [query, setQuery] = useState('');
@@ -306,7 +395,8 @@ function App() {
       {!(recruiter && view === 'applications') && <section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{view === 'overview' ? `Hello, ${user.name.split(' ')[0]}` : view === 'new-job' && editingJob ? 'Edit job' : nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">{{overview: recruiter ? 'Here’s a look at your hiring activity.' : 'Here’s your job search at a glance.', jobs: recruiter ? 'Manage your listings and decide which roles are open.' : 'Find a role and compare it with your CV.', 'new-job': 'Tell candidates what the role involves and which skills matter.', match: 'See how your experience fits a role before you apply.', improve: 'Refine your wording and save a separate version.', applications: recruiter ? 'Review evidence and update each candidate’s stage.' : 'Track your progress and manage CV access.', profile: 'Manage your uploads and choose a CV to improve.'}[view]}</p></div></section>}
       {error && <p className="error banner" role="alert">{error}</p>}{message && <p className="success banner" role="status">{message}</p>}
       {view === 'improve' && !recruiter && <CvImprovementStudio api={api} send={send} jobs={jobs} resumes={resumes} selectedJob={selectedJob} setSelectedJob={setSelectedJob} selectedResume={selectedResume} setSelectedResume={setSelectedResume} />}
-      {view === 'overview' && <><div className="stats-grid">
+      {view === 'overview' && !recruiter && <CandidateDashboard user={user} jobs={jobs} applications={applications} resumes={resumes} selectedResume={selectedResume} setSelectedResume={setSelectedResume} selectedJob={selectedJob} setSelectedJob={setSelectedJob} setView={setView} />}
+      {view === 'overview' && recruiter && <><div className="stats-grid">
         <StatCard icon={BriefcaseBusiness} label={recruiter ? 'Jobs posted' : 'Open jobs'} count={jobs.length} onClick={openJobs}/>
         <StatCard icon={UsersRound} label={recruiter ? 'Applications received' : 'My applications'} count={applications.length} onClick={() => openPipeline()}/>
         {recruiter
