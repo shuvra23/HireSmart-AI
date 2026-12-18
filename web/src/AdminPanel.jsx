@@ -11,16 +11,15 @@ function Metric({ kind, label, data, navigate }) {
   const Icon = icons[kind];
   const days = data.daily || [];
   const peak = Math.max(1, ...days.map(day => day[kind]));
+  const context = kind === 'users' ? 'Candidate and recruiter accounts' : kind === 'jobs' ? 'Roles published by recruiters' : `${data.counts.applicants} unique ${data.counts.applicants === 1 ? 'applicant' : 'applicants'} in the pipeline`;
   return <button className="ad-metric" data-kind={kind} onClick={() => navigate(kind)}>
-    <span className="ad-line"><span className="ad-icon"><Icon size={22}/></span>{kind === 'jobs' ? 'Job posts' : label}<ArrowUpRight size={20}/></span>
+    <span className="ad-line"><span className="ad-icon"><Icon size={22}/></span><span className="ad-metric-label">{kind === 'jobs' ? 'Job posts' : label}</span><ArrowUpRight size={20}/></span>
     <span className="ad-line"><strong>{data.counts[kind].toLocaleString()}</strong>
       {days.length > 0 && <span className="ad-bars" aria-hidden="true">{days.map(day =>
         <i key={day.label} title={day.label + ' UTC · ' + day[kind]} style={{height: Math.max(5, day[kind] / peak * 100) + '%', opacity: day[kind] ? 1 : .2}}/>
       )}</span>}
     </span>
-    <span className="ad-caption">
-      {days.length > 0 && <><b>{days.reduce((sum, day) => sum + day[kind], 0)} new</b> in the last 7 days</>}
-      {kind === 'applications' && <> · <b>{data.counts.applicants}</b> unique {data.counts.applicants === 1 ? 'applicant' : 'applicants'} overall</>}
+    <span className="ad-caption"><b>{days.reduce((sum, day) => sum + day[kind], 0)} new</b> this week <span aria-hidden="true">·</span> {context}
     </span>
   </button>;
 }
@@ -152,16 +151,16 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
       <header className="ad-top"><ShieldCheck size={21}/> Admin <ChevronRight size={16}/><strong>{title}</strong><TextSizeControl/></header>
       <div className="ad-body">
         <div className="ad-heading">
-          <div><h1>{overview ? 'Platform overview' : title}</h1>
-            <p>{overview ? 'Hiring activity across HireSmart' : view === 'users' ? 'Candidate and recruiter accounts' : view === 'jobs' ? 'Job postings by company and recruiter' : 'Candidate submissions by hiring stage'}</p>
+          <div>{overview && <div className="ad-kicker"><span>Operations center</span><span className="ad-live"><i/> Live data</span></div>}<h1>{overview ? 'Hiring overview' : title}</h1>
+            <p>{overview ? 'A clear view of jobs, applicants, and team activity.' : view === 'users' ? 'Candidate and recruiter accounts' : view === 'jobs' ? 'Job postings by company and recruiter' : 'Candidate submissions by hiring stage'}</p>
           </div>
           <button className="ad-refresh" onClick={refresh} disabled={loading}><RefreshCw size={17}/>{loading ? 'Updating…' : 'Refresh'}</button>
         </div>
         {error && <p className="error banner" role="alert">{error}</p>}
         {data && (overview ? <>
           <div className="ad-metrics">{nav.slice(1).map(([kind,label]) => <Metric key={kind} {...{kind,label,data,navigate}}/>)}</div>
-          <section>
-            <header><h2>Applications by job</h2><button onClick={() => navigate('jobs')}>All job posts <ArrowRight size={17}/></button></header>
+          <section className="ad-jobs-section">
+            <header><div><h2>Job performance</h2><p>Applications received for each published role</p></div><button onClick={() => navigate('jobs')}>View all jobs <ArrowRight size={17}/></button></header>
             {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants}/>}
             {!data.jobs.length && <p>No jobs posted yet.</p>}
           </section>

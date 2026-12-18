@@ -22,28 +22,36 @@
 .ad-top .text-size-control {margin-left:auto}
 .ad-body {width:92%;max-width:1560px;margin:auto;padding:clamp(24px,3vw,48px) 0;display:grid;gap:24px}
 .ad-heading,.ad-body section header {justify-content:space-between;flex-wrap:wrap}
-.ad-shell .ad-heading h1 {font:800 clamp(1.8rem,3vw,2.5rem)/1.15 var(--title);letter-spacing:-.05em;color:var(--pine)}
+.ad-shell .ad-heading h1 {font:800 clamp(2.05rem,3vw,3rem)/1.08 var(--title);letter-spacing:-.06em;color:var(--pine)}
 .ad-heading p {margin-top:7px;color:var(--slate)}
+.ad-kicker {display:flex;align-items:center;gap:10px;margin-bottom:10px;color:#638078;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.ad-live {display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid #bfe5d8;border-radius:999px;background:#e9f8f3;color:#13735e;letter-spacing:.04em}
+.ad-live i {width:6px;height:6px;border-radius:50%;background:#21a376;box-shadow:0 0 0 3px #21a37620}
 .ad-refresh {padding:11px 18px;color:white;background:var(--accent);border-radius:12px;font-size:.86rem;font-weight:700;box-shadow:0 4px 10px #00776418}
 .ad-refresh:hover {background:var(--pine)}
-.ad-metrics,.ad-columns {display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ad-metrics,.ad-columns {display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ad-columns {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 .ad-body section,.ad-metric {background:white;border:1px solid var(--rule);border-radius:20px;box-shadow:0 5px 18px #14363606,0 2px 3px #14363604}
 .ad-body [data-kind=users] {--tone:#007764;--tint:#def6ee}
 .ad-body [data-kind=jobs] {--tone:#365fc0;--tint:#e9f0ff}
 .ad-body [data-kind=applications] {--tone:#7345bc;--tint:#f1ebff}
-.ad-metric {display:grid;text-align:left;gap:10px;padding:clamp(16px,1.7vw,28px);background:linear-gradient(145deg,white 50%,var(--tint) 160%)}
+.ad-metric {position:relative;display:grid;text-align:left;gap:10px;min-height:164px;padding:22px clamp(18px,1.7vw,28px);background:linear-gradient(145deg,white 42%,var(--tint) 165%);overflow:hidden}
+.ad-metric::after {content:"";position:absolute;right:-30px;bottom:-40px;width:130px;height:130px;border:1px solid color-mix(in srgb,var(--tone) 16%,transparent);border-radius:50%}
 .ad-metric:hover {border-color:var(--tone);box-shadow:0 6px 24px #10363212}
-.ad-line {font-weight:700}
+.ad-line {font-weight:700;position:relative;z-index:1}
 .ad-line>svg,.ad-bars {margin-left:auto;color:var(--tone)}
+.ad-metric-label {font-size:.94rem;letter-spacing:.01em}
 .ad-icon {width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--tint);color:var(--tone);font-weight:800;font-size:.83rem}
 .ad-line strong {font:800 2.2rem/1.15 var(--title);letter-spacing:-.045em}
 .ad-bars {display:flex;align-items:end;gap:5%;height:42px;width:38%;max-width:124px}
 .ad-bars i {flex:1;border-radius:5px;background:currentColor}
 .ad-caption,.ad-meta,.ad-copy>span,.ad-body footer,.ad-body header>span {color:var(--slate);font-size:.81rem}
+.ad-caption {position:relative;z-index:1;max-width:92%;line-height:1.5}
+.ad-caption span {margin:0 3px;color:#91a6a5}
 .ad-caption b,.ad-copy>span:first-child {color:var(--tone)}
 .ad-body section {padding:0 clamp(16px,1.6vw,28px);container-type:inline-size}
 .ad-body section header {padding:21px 0}
+.ad-body section header p {margin-top:4px;color:#71838d;font-size:.8rem}
 .ad-body h2 {margin:0;font:800 1.2rem/1.3 var(--title);letter-spacing:-.035em}
 .ad-body header button,.ad-clear {color:var(--accent);font-weight:750;font-size:.86rem}
 .ad-clear {margin:16px 0}
@@ -100,23 +108,31 @@ button.ad-record:hover strong {color:var(--tone)}
 
 .ad-table {
   width:100%;
-  margin-bottom:12px;
+  margin-bottom:10px;
   border-spacing:0;
+  table-layout:fixed;
   text-align:left;
   font-size:.89rem;
   line-height:1.45;
   font-variant-numeric:tabular-nums;
 }
-.ad-table :is(th,td) {padding:16px clamp(7px,.8vw,16px);vertical-align:middle}
-.ad-table th {background:#edf5f3;color:#355650;font-size:.82rem;font-weight:750}
+.ad-table :is(th,td) {padding:15px clamp(7px,.8vw,16px);vertical-align:middle}
+.ad-table th {background:#edf5f3;color:#355650;font-size:.76rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
 .ad-table th:first-child {border-radius:10px 0 0 10px}
 .ad-table th:last-child {border-radius:0 10px 10px 0}
 .ad-table td {color:#415567;border-bottom:1px solid var(--rule)}
 .ad-table td:first-child {color:var(--pine);font-weight:750}
+.ad-jobs-section .ad-table th:nth-child(1),.ad-jobs-section .ad-table td:nth-child(1) {width:21%}
+.ad-jobs-section .ad-table th:nth-child(2),.ad-jobs-section .ad-table td:nth-child(2) {width:14%}
+.ad-jobs-section .ad-table th:nth-child(3),.ad-jobs-section .ad-table td:nth-child(3) {width:15%}
+.ad-jobs-section .ad-table th:nth-child(4),.ad-jobs-section .ad-table td:nth-child(4) {width:13%}
+.ad-jobs-section .ad-table th:nth-child(5),.ad-jobs-section .ad-table td:nth-child(5) {width:13%}
+.ad-jobs-section .ad-table th:nth-child(6),.ad-jobs-section .ad-table td:nth-child(6) {width:10%}
+.ad-jobs-section .ad-table th:nth-child(7),.ad-jobs-section .ad-table td:nth-child(7) {width:14%}
 .ad-table tr:last-child td {border-bottom:none}
 .ad-table tbody tr:hover {background:#f7faf9}
 .ad-table .ad-badge {display:inline-block}
-.ad-title {text-align:left;color:var(--accent);overflow-wrap:anywhere}
+.ad-title {text-align:left;color:var(--pine);font-weight:800;overflow-wrap:anywhere}
 .ad-title:hover {text-decoration:underline}
 .ad-applicants,.ad-no-applicants {
   display:inline-flex;align-items:center;gap:8px;min-height:42px;
