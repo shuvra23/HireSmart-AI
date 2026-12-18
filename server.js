@@ -18,6 +18,9 @@ const retentionDays = Number(process.env.CV_RETENTION_DAYS || 365);
 const scrypt = promisify(crypto.scrypt);
 const execFileAsync = promisify(execFile);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const demoAdmin = { name: 'HireSmart Admin', email: 'admin@hiresmart.local', password: 'HireSmartAdmin!2026' };
+const demoAdminEnabled = process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_ADMIN === 'true';
+const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error('CV_RETENTION_DAYS must be a positive whole number');
 
 async function cleanupExpiredResumes() {
@@ -68,11 +71,16 @@ async function createSession(res, userId) {
   await pool.query('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now() + interval \'7 days\')', [hashToken(token), userId]);
   setSessionCookie(res, token, 7 * 24 * 60 * 60 * 1000);
 }
+async function seedDemoAdmin() {
+  if (!demoAdminEnabled) return;
+  await pool.query(`INSERT INTO users(id,name,email,password_hash,role) VALUES($1,$2,$3,$4,'admin')
+    ON CONFLICT(email) DO NOTHING`, [crypto.randomUUID(), demoAdmin.name, demoAdmin.email, await hashPassword(demoAdmin.password)]);
+}
 async function currentUser(req) {
   const token = cookie(req);
   if (!token) return null;
   const { rows } = await pool.query(`SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`, [hashToken(token)]);
-  return rows[0] || null;
+  return rows[0]?.role === 'admin' && (!demoAdminEnabled || !isLoopback(req)) ? null : rows[0] || null;
 }
 const requireRole = (role) => async (req, res, next) => {
   try {
@@ -92,6 +100,7 @@ app.post('/api/auth/register', route(async (req, res) => {
       typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 ||
       typeof password !== 'string' || password.length < 10 || password.length > 128 ||
       !['candidate', 'recruiter'].includes(role)) throw fail(400, 'Provide a name, valid email, password of at least 10 characters, and account role');
+  if (email.trim().toLowerCase() === demoAdmin.email) throw fail(400, 'This email is reserved');
   const user = { id: crypto.randomUUID(), name: name.trim(), email: email.trim().toLowerCase(), role };
   try {
     await pool.query('INSERT INTO users(id,name,email,password_hash,role) VALUES($1,$2,$3,$4,$5)', [user.id, user.name, user.email, await hashPassword(password), role]);
@@ -106,6 +115,7 @@ app.post('/api/auth/login', route(async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string') throw fail(400, 'Enter your email and password');
   const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email.trim().toLowerCase()]);
+  if (rows[0]?.role === 'admin' && (!demoAdminEnabled || !isLoopback(req))) throw fail(403, 'Admin demo is available only on localhost');
   if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) throw fail(401, 'Invalid email or password');
   await createSession(res, rows[0].id);
   res.json({ user: publicUser(rows[0]) });
@@ -117,6 +127,20 @@ app.post('/api/auth/logout', route(async (req, res) => {
   res.json({ ok: true });
 }));
 app.get('/api/auth/me', route(async (req, res) => res.json({ user: await currentUser(req) })));
+
+app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
+  const [users, jobs, applications, counts] = await Promise.all([
+    pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
+    pool.query(`SELECT j.id,j.title,j.company,j.location,j.status,j.created_at,u.name AS recruiter_name
+      FROM jobs j JOIN users u ON u.id=j.recruiter_id ORDER BY j.created_at DESC LIMIT 100`),
+    pool.query(`SELECT a.id,a.status,a.created_at,j.title,j.company,u.name AS candidate_name
+      FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id
+      ORDER BY a.created_at DESC LIMIT 100`),
+    pool.query(`SELECT (SELECT count(*) FROM users WHERE role <> 'admin')::int AS users,
+      (SELECT count(*) FROM jobs)::int AS jobs, (SELECT count(*) FROM applications)::int AS applications`),
+  ]);
+  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0] });
+}));
 
 function skills(value, required) {
   if (!Array.isArray(value) || value.length > 30) throw fail(400, 'Skills must be a list of at most 30 items');
@@ -273,6 +297,7 @@ app.use((error, req, res, _next) => {
 });
 
 if (require.main === module) initDb().then(async () => {
+  await seedDemoAdmin();
   await cleanupExpiredResumes();
   app.listen(port, () => console.log(`HireSmart is running at http://localhost:${port}`));
   setInterval(() => cleanupExpiredResumes().catch(console.error), 24 * 60 * 60 * 1000).unref();

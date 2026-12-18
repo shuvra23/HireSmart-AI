@@ -7,7 +7,7 @@ async function initDb() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id UUID PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('candidate','recruiter')),
+      password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('candidate','recruiter','admin')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -40,6 +40,8 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS jobs_status_created_idx ON jobs(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS applications_candidate_idx ON applications(candidate_id);
     CREATE INDEX IF NOT EXISTS applications_job_idx ON applications(job_id);
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+    ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('candidate','recruiter','admin'));
   `);
 }
 

@@ -40,6 +40,12 @@ The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/hea
 3. Choose the job and CV in **CV match studio** to inspect the evidence report, then apply.
 4. As a recruiter, open **Candidate pipeline** to review the application and update its stage.
 
+When posting a job, add required and preferred skills one at a time using the **+ Add skill** buttons or the Enter key. Required skills need at least one entry.
+
+## Local admin demo
+
+For a local admin dashboard, set `ENABLE_DEMO_ADMIN=true` in `.env` and restart the API. Sign in with `admin@hiresmart.local` and `HireSmartAdmin!2026`. This fixed demo account can view live user, job, and application summaries. It cannot be created through registration or used when `NODE_ENV=production`. Do not expose the demo server to the public internet.
+
 The matcher looks for skill phrases in extracted CV text. It uses extra context checks for ambiguous names such as Go, R, and C, but it can still miss relevant experience or find incidental mentions. Review the source lines and the whole application before making a decision. Scanned image PDFs need OCR and are not supported yet.
 
 ## CV privacy and deletion
