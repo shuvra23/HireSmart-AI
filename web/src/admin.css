@@ -20,11 +20,10 @@
 .ad-top {background:white;border-bottom:1px solid var(--rule);padding:13px 4%;color:var(--slate);font-size:.86rem}
 .ad-top strong {color:var(--pine)}
 .ad-top .text-size-control {margin-left:auto}
-.ad-body {width:min(1480px,calc(100% - 72px));max-width:none;margin:auto;padding:clamp(28px,4vw,56px) 0;display:grid;gap:28px}
+.ad-body {width:calc(100% - 48px);max-width:none;margin:auto;padding:clamp(28px,4vw,56px) 0;display:grid;gap:28px}
 .ad-heading,.ad-body section header {justify-content:space-between;flex-wrap:wrap}
-.ad-overview-heading {position:relative;justify-content:center;text-align:center}
-.ad-overview-heading>div {display:grid;justify-items:center}
-.ad-overview-heading .ad-refresh {position:absolute;right:0;bottom:3px}
+.ad-overview-heading {text-align:left}
+.ad-overview-heading>div {display:block}
 .ad-shell .ad-heading h1 {font:800 clamp(2.05rem,3vw,3rem)/1.08 var(--title);letter-spacing:-.06em;color:var(--pine)}
 .ad-heading p {margin-top:9px;color:var(--slate);font-size:1rem}
 .ad-kicker {display:flex;align-items:center;gap:10px;margin-bottom:10px;color:#638078;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
@@ -55,7 +54,7 @@
 .ad-body section {padding:0 clamp(16px,1.6vw,28px);container-type:inline-size}
 .ad-body section header {padding:21px 0}
 .ad-body section header p {margin-top:4px;color:#71838d;font-size:.8rem}
-.ad-body h2 {margin:0;font:800 1.35rem/1.3 var(--title);letter-spacing:-.035em}
+.ad-body h2 {margin:0;font:800 1.45rem/1.3 var(--title);letter-spacing:-.035em}
 .ad-body header button,.ad-clear {color:var(--accent);font-weight:750;font-size:.86rem}
 .ad-clear {margin:16px 0}
 .ad-body header button:hover,.ad-clear:hover {text-decoration:underline}
@@ -89,9 +88,6 @@ button.ad-record:hover strong {color:var(--tone)}
 @media(max-width:980px) {.ad-metrics {gap:10px}.ad-metric {padding:14px}}
 @media(max-width:720px) {
   .ad-body {width:calc(100% - 32px);gap:18px}
-  .ad-overview-heading {text-align:left;justify-content:flex-start;padding-bottom:54px}
-  .ad-overview-heading>div {justify-items:start}
-  .ad-overview-heading .ad-refresh {left:0;right:auto;bottom:0}
   .ad-top {flex-wrap:wrap;gap:6px}
   .ad-metrics {grid-template-columns:1fr}
   .ad-metric {grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
@@ -140,6 +136,9 @@ button.ad-record:hover strong {color:var(--tone)}
 .ad-table .ad-badge {display:inline-block}
 .ad-title {text-align:left;color:var(--pine);font-weight:800;overflow-wrap:anywhere}
 .ad-title:hover {text-decoration:underline}
+.ad-jobs-section h2 {font-size:1.6rem}
+.ad-jobs-section .ad-table {font-size:1rem}
+.ad-jobs-section .ad-table :is(th,td) {padding-top:19px;padding-bottom:19px}
 .ad-applicants,.ad-no-applicants {
   display:inline-flex;align-items:center;gap:8px;min-height:42px;
   padding:8px 12px;border:1px solid transparent;border-radius:11px;
