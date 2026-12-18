@@ -143,14 +143,12 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     [item.name,item.email,item.role].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const total = directory ? records?.total || 0 : matches.length;
   const pending = directory && !records;
-  const activity = data && overview ? ['jobs','applications'].flatMap(kind => data[kind].map(item => ({kind,item})))
-    .sort((a,b) => Date.parse(b.item.created_at) - Date.parse(a.item.created_at)).slice(0,5) : [];
-  return <div className="ad-shell">
+  return <div className={`ad-shell${overview ? ' ad-overview' : ''}`}>
     <Sidebar nav={nav} view={view} navigate={navigate} user={user} logout={onLogout}/>
     <main className="main-area">
       <header className="ad-top"><ShieldCheck size={21}/> Admin <ChevronRight size={16}/><strong>{title}</strong><TextSizeControl/></header>
       <div className="ad-body">
-        <div className="ad-heading">
+        <div className={`ad-heading${overview ? ' ad-overview-heading' : ''}`}>
           <div>{overview && <div className="ad-kicker"><span>Operations center</span><span className="ad-live"><i/> Live data</span></div>}<h1>{overview ? 'Hiring overview' : title}</h1>
             <p>{overview ? 'A clear view of jobs, applicants, and team activity.' : view === 'users' ? 'Candidate and recruiter accounts' : view === 'jobs' ? 'Job postings by company and recruiter' : 'Candidate submissions by hiring stage'}</p>
           </div>
@@ -160,20 +158,10 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
         {data && (overview ? <>
           <div className="ad-metrics">{nav.slice(1).map(([kind,label]) => <Metric key={kind} {...{kind,label,data,navigate}}/>)}</div>
           <section className="ad-jobs-section">
-            <header><div><h2>Job performance</h2><p>Applications received for each published role</p></div><button onClick={() => navigate('jobs')}>View all jobs <ArrowRight size={17}/></button></header>
+            <header><div><h2>Job performance</h2><p>{data.counts.jobs} published {data.counts.jobs === 1 ? 'role' : 'roles'} · Applications received for each role</p></div><button onClick={() => navigate('jobs')}>View all jobs <ArrowRight size={17}/></button></header>
             {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants}/>}
             {!data.jobs.length && <p>No jobs posted yet.</p>}
           </section>
-          <div className="ad-columns">
-            <section><header><h2>Recent users</h2><button onClick={() => navigate('users')}>View users <ArrowRight size={17}/></button></header>
-              {data.users.slice(0,6).map(item => <Record key={item.id} kind="users" item={item} open={() => navigate('users',item.email)}/>)}
-              {!data.users.length && <p>New accounts will appear here.</p>}
-            </section>
-            <section><header><h2>Hiring activity</h2><span>Latest first</span></header>
-              {activity.map(({kind,item}) => <Record key={kind+item.id} kind={kind} item={item} activity open={() => showApplicants(item)}/>)}
-              {!activity.length && <p>New jobs and applications will appear here.</p>}
-            </section>
-          </div>
         </> : <section>
           {job && <header className="ad-job"><div><h2>{job.title}</h2><span>{job.company}</span></div>
             <button onClick={() => navigate('jobs')}>All job posts <ArrowRight size={17}/></button>

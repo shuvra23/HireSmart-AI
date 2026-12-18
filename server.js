@@ -215,7 +215,7 @@ app.get('/api/admin/records', requireRole('admin'), route(async (req, res) => {
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
   const [users, jobs, applications, counts, daily] = await Promise.all([
     pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
-    pool.query(`${adminJobs} ORDER BY j.created_at DESC LIMIT 5`),
+    pool.query(`${adminJobs} ORDER BY j.created_at DESC LIMIT 20`),
     pool.query(`${adminApplications} ORDER BY a.created_at DESC LIMIT 5`),
     pool.query(`SELECT (SELECT count(*) FROM users WHERE role <> 'admin')::int AS users,
       (SELECT count(*) FROM jobs)::int AS jobs, (SELECT count(*) FROM applications)::int AS applications,
