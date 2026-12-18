@@ -158,6 +158,7 @@ function CandidateDashboard({ user, jobs, applications, resumes, selectedResume,
   ];
   const foundSkills = analysis?.baselineReport ? [...analysis.baselineReport.required, ...analysis.baselineReport.preferred].filter((item) => item.evidence).map((item) => item.skill) : [];
   const missingSkills = analysis?.missingSkills || [];
+  const skillsHeading = foundSkills.length ? 'Skills found in this CV' : missingSkills.length ? 'Job skills to review' : 'Skills in this CV';
   const checks = [
     [hasEmail, 'Contact information', hasEmail ? 'An email address was found in the extracted text.' : 'Add a professional email address to your CV.'],
     [headings >= 2, 'Section headings', headings >= 2 ? `${headings} familiar section headings were found.` : 'Use clear headings such as Experience, Education, and Skills.'],
@@ -196,7 +197,7 @@ function CandidateDashboard({ user, jobs, applications, resumes, selectedResume,
       <aside className="candidate-review-card">
         <div className="candidate-panel-heading"><div><span className="section-eyebrow">CV CHECKLIST</span><h2>Formatting feedback</h2><p>Small improvements that help people scan your CV.</p></div><span className="candidate-check-count">{checks.filter(([ok]) => ok).length}/{checks.length}</span></div>
         {!resumes.length || !analysis ? <p className="candidate-check-empty">Upload a CV to see its formatting and readability checks here.</p> : <div className="candidate-checks">{checks.map(([ok, label, detail]) => <div className={`candidate-check ${ok ? 'is-good' : 'needs-review'}`} key={label}><span>{ok ? <CircleCheck size={18}/> : <CircleAlert size={18}/>}</span><div><strong>{label}</strong><p>{detail}</p></div></div>)}</div>}
-        {resumes.length > 0 && analysis && <><div className="candidate-skills"><div><h3>{jobId ? 'Skills found in this CV' : 'Extracted skills'}</h3>{jobId && <span>{jobs.find((job) => job.id === jobId)?.title}</span>}</div><div className="candidate-skill-chips">{foundSkills.slice(0, 8).map((skill) => <span className="skill-found" key={skill}><CircleCheck size={13}/>{skill}</span>)}{missingSkills.slice(0, 5).map((skill) => <span className="skill-missing" key={skill}><Plus size={13}/>{skill}</span>)}{!foundSkills.length && !missingSkills.length && <p>Choose a job to compare your CV with its listed skills.</p>}</div></div><p className="candidate-disclaimer">Add a missing skill only when it reflects experience you can support.</p></>}
+        {resumes.length > 0 && analysis && <><div className="candidate-skills"><div><h3>{skillsHeading}</h3>{jobId && <span>{jobs.find((job) => job.id === jobId)?.title}</span>}</div><div className="candidate-skill-chips">{foundSkills.slice(0, 8).map((skill) => <span className="skill-found" key={skill}><CircleCheck size={13}/>{skill}</span>)}{missingSkills.slice(0, 5).map((skill) => <span className="skill-missing" key={skill}><Plus size={13}/>{skill}</span>)}{!foundSkills.length && !missingSkills.length && <p>Choose a job to compare your CV with its listed skills.</p>}</div></div><p className="candidate-disclaimer">Add a missing skill only when it reflects experience you can support.</p></>}
       </aside>
     </section>
     <section className="candidate-lower-grid">

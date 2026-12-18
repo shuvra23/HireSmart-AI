@@ -415,3 +415,28 @@ html[data-font-size="large"] .pipeline-table th,html[data-font-size="larger"] .p
 html[data-font-size="larger"] .pipeline-table th{font-size:18px!important}
 html[data-font-size="large"] .text-size-control button,html[data-font-size="larger"] .text-size-control button{font-size:15px!important}
 @media(max-width:720px){html[data-font-size="large"] .pipeline-header h2{font-size:30px}html[data-font-size="larger"] .pipeline-header h2{font-size:33px}.text-size-control>span{display:none}.text-size-control button{min-width:32px;height:32px}}
+
+/* Workspace text hierarchy and color contrast */
+:root{--heading:#17394f;--copy:#3c586d;--muted:#586e80;--brand-blue:#285e98;--accent-purple:#5a43ad;--accent-teal:#087466}
+h1,h2,h3,h4{color:var(--heading)}
+p{color:var(--copy)}
+.workspace-label,.stat-label,.section-eyebrow{color:#3f668b}
+.breadcrumb strong{color:#1c5274}
+.nav-item{color:#38576c}
+.nav-item[aria-current]{color:#075f58;background:#dff3ed}
+.text-link,.auth-link{color:#087166}
+.stat-main,.pipeline-stat>strong{color:#164f72}
+.pipeline-table-head h3,.pipeline-assistant h3,.pipeline-assistant h4{color:#1b4567}
+.candidate-welcome h1,.candidate-score-copy h3,.candidate-panel-heading h2,.candidate-progress-card h2{color:#1a435f}
+.candidate-welcome>div>span,.candidate-panel-heading .section-eyebrow,.candidate-score-label{color:#5a43ad}
+.candidate-metric-label{color:#45617b}
+.candidate-metric>strong{color:#1d557e}
+.candidate-metric>small{color:#657c91}
+.candidate-gauge strong{color:#3b3281}
+.candidate-check strong,.candidate-skills h3,.coach-suggestion>strong{color:#214961}
+.skill-found{color:#4d3d9b;background:#f0eaff}
+.skill-missing{color:#795900;background:#fff3cf}
+.recommendation-priority{color:#176642;background:#e1f4e9}
+html[data-font-size="large"] .candidate-skills h3,html[data-font-size="larger"] .candidate-skills h3{font-size:18px}
+html[data-font-size="large"] .candidate-skills h3{font-size:17px}
+html[data-font-size="large"] .pipeline-assistant h4,html[data-font-size="larger"] .pipeline-assistant h4{font-size:20px}
