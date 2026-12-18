@@ -243,7 +243,7 @@ pre,.improve-columns .improve-draft{white-space:pre-wrap;overflow-wrap:anywhere;
 @media(max-width:720px){.stat-label{display:flex}}
 
 /* Recruiter pipeline */
-.pipeline-page{display:grid;gap:22px}
+.pipeline-page{display:grid;gap:22px;container-type:inline-size}
 .pipeline-header{display:flex;align-items:center;gap:14px}
 .pipeline-header>div{margin-right:auto}
 .pipeline-header h2{font:800 clamp(26px,2.5vw,34px)/1.2 var(--title);letter-spacing:-.04em}
@@ -275,18 +275,18 @@ pre,.improve-columns .improve-draft{white-space:pre-wrap;overflow-wrap:anywhere;
 .pipeline-more{width:42px;height:42px}
 .pipeline-notice{margin:12px 0 0;padding:10px 13px;font-size:14px}
 .pipeline-table-scroll{overflow:auto;margin-top:8px}
-.pipeline-table table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;white-space:nowrap}
-.pipeline-table th{padding:13px 10px;color:#4f626b;font-size:13px;font-weight:750;border-bottom:1px solid var(--line)}
-.pipeline-table td{padding:11px 10px;border-bottom:1px solid #e7eeee}
+.pipeline-table table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.45;white-space:nowrap}
+.pipeline-table th{padding:14px 11px;color:#40545f;font-size:14px;font-weight:750;border-bottom:1px solid var(--line)}
+.pipeline-table td{padding:13px 11px;border-bottom:1px solid #e7eeee}
 .pipeline-table tr:hover td{background:#f8fbff}
 .candidate-name{color:#173942;font-weight:700;text-align:left}
 .candidate-name:hover{color:#2878e8;text-decoration:underline;text-underline-offset:3px}
-.pipeline-stage{min-height:32px!important;width:auto!important;max-width:132px;padding:4px 25px 4px 9px!important;border:0!important;border-radius:7px!important;background:#eaf2ff!important;color:#245fa8!important;font-size:13px!important;font-weight:700!important}
+.pipeline-stage{min-height:36px!important;width:auto!important;max-width:132px;padding:5px 25px 5px 10px!important;border:0!important;border-radius:8px!important;background:#eaf2ff!important;color:#245fa8!important;font-size:14px!important;font-weight:700!important}
 .pipeline-stage option{background:#fff;color:#173942}
 .pipeline-score{display:inline-block;padding:4px 7px;border-radius:6px;background:#e4f6eb;color:#18824f;font-size:13px;font-weight:750}
 .pipeline-stars{color:#ecb700;letter-spacing:1px;font-size:17px}.pipeline-stars span{color:#d8e0e5}
 .pipeline-location{display:flex;align-items:center;gap:4px;color:#60737b}.pipeline-location svg{color:#81949a}
-.pipeline-action{padding:7px 10px;border:1px solid #aac9ee;border-radius:8px;color:#236bc3;background:#f5f9ff;font-size:13px;white-space:nowrap}
+.pipeline-action{padding:8px 11px;border:1px solid #aac9ee;border-radius:8px;color:#236bc3;background:#f5f9ff;font-size:14px;white-space:nowrap}
 .pipeline-action:hover{background:#2878e8;color:#fff}
 .pipeline-pagination{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:14px;color:#566a72;font-size:13px}
 .pipeline-pagination label,.pipeline-pagination>div{display:flex;align-items:center;gap:7px;font-size:13px}
@@ -309,6 +309,9 @@ pre,.improve-columns .improve-draft{white-space:pre-wrap;overflow-wrap:anywhere;
 .pipeline-cv{margin-top:15px}.pipeline-cv pre{max-height:240px;font-size:13px}
 @media(max-width:1120px){.pipeline-columns{grid-template-columns:minmax(0,1fr)}.pipeline-assistant{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pipeline-assistant>h3,.pipeline-assistant>p,.pipeline-assistant>h4{grid-column:1/-1}.pipeline-assistant>h4{margin:4px 0}.recommendation{margin:0}.pipeline-selected,.pipeline-cv{grid-column:1/-1}}
 @media(max-width:720px){.pipeline-page{gap:15px}.pipeline-header{flex-wrap:wrap}.pipeline-header h2{font-size:26px}.pipeline-header .button{min-height:44px;padding:9px 13px}.pipeline-bell{width:42px;height:42px}.pipeline-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pipeline-stat{min-height:100px;padding:14px}.pipeline-stat>span:first-child{font-size:12px}.pipeline-stat>strong{font-size:25px}.pipeline-stat>svg{width:40px;height:40px;padding:9px}.pipeline-table,.pipeline-assistant{padding:14px}.pipeline-table-head{align-items:stretch}.pipeline-table-head>div{flex-basis:100%}.pipeline-search{width:auto;flex:1}.pipeline-filter select{max-width:130px}.pipeline-pagination{gap:8px}.pipeline-pagination>div{margin-left:0}.pipeline-assistant{display:block}.pipeline-assistant>h4{margin:14px 0 10px}.recommendation{margin-top:10px}.pipeline-selected{margin-top:16px}.pipeline-table th,.pipeline-table td{padding:10px 8px}}
+@container (max-width: 1060px){.pipeline-columns{grid-template-columns:minmax(0,1fr)}.pipeline-assistant{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pipeline-assistant>h3,.pipeline-assistant>p,.pipeline-assistant>h4{grid-column:1/-1}.pipeline-assistant>h4{margin:4px 0}.recommendation{margin:0}.pipeline-selected,.pipeline-cv{grid-column:1/-1}}
+@container (max-width: 800px){.pipeline-table th:nth-child(5),.pipeline-table td:nth-child(5),.pipeline-table th:nth-child(7),.pipeline-table td:nth-child(7){display:none}}
+@container (max-width: 620px){.pipeline-table-scroll{overflow:visible}.pipeline-table table{table-layout:fixed;white-space:normal;font-size:14px}.pipeline-table th,.pipeline-table td{padding:10px 5px;overflow-wrap:anywhere}.pipeline-table th:nth-child(1),.pipeline-table td:nth-child(1){width:25%}.pipeline-table th:nth-child(2),.pipeline-table td:nth-child(2){width:27%}.pipeline-table th:nth-child(3),.pipeline-table td:nth-child(3){width:27%}.pipeline-table th:nth-child(4),.pipeline-table td:nth-child(4),.pipeline-table th:nth-child(6),.pipeline-table td:nth-child(6){display:none}.pipeline-table th:nth-child(8),.pipeline-table td:nth-child(8){width:21%}.pipeline-stage{max-width:100%;min-height:34px!important;padding:4px 17px 4px 6px!important;font-size:12px!important}.pipeline-action{max-width:100%;padding:7px 5px;font-size:12px;white-space:normal}.pipeline-pagination{font-size:12px}.pipeline-pagination label,.pipeline-pagination>div{font-size:12px}.pipeline-assistant{display:block}.pipeline-assistant>h4{margin:14px 0 10px}.recommendation{margin-top:10px}}
 
 /* Candidate overview: CV analysis and application progress */
 .candidate-dashboard{display:grid;gap:20px}
