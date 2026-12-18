@@ -87,8 +87,8 @@ async function seedDemoAdmin() {
 async function currentUser(req) {
   const token = cookie(req);
   if (!token) return null;
-  const { rows } = await pool.query(`SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`, [hashToken(token)]);
-  return rows[0]?.role === 'admin' && (!demoAdminEnabled || !isLoopback(req)) ? null : rows[0] || null;
+  const { rows } = await pool.query(`SELECT u.id,u.name,u.email,u.role,u.account_disabled FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`, [hashToken(token)]);
+  return rows[0]?.account_disabled || (rows[0]?.role === 'admin' && (!demoAdminEnabled || !isLoopback(req))) ? null : rows[0] || null;
 }
 const requireRole = (role) => async (req, res, next) => {
   try {
@@ -142,6 +142,59 @@ app.post('/api/auth/logout', route(async (req, res) => {
   res.json({ ok: true });
 }));
 app.get('/api/auth/me', route(async (req, res) => res.json({ user: await currentUser(req) })));
+app.get('/api/profile', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query('SELECT name,email,phone,location,headline,portfolio_url,profile_updated_at FROM users WHERE id=$1', [req.user.id]);
+  res.json({ profile: rows[0] });
+}));
+app.put('/api/profile', requireRole('candidate'), route(async (req, res) => {
+  const fields = ['headline','phone','location','portfolioUrl'];
+  if (fields.some((field) => req.body?.[field] !== undefined && typeof req.body[field] !== 'string')) throw fail(400, 'Profile fields must be text');
+  const values = [req.body?.headline?.trim() || '', req.body?.phone?.trim() || '', req.body?.location?.trim() || '', req.body?.portfolioUrl?.trim() || ''];
+  if (values[0].length > 160 || values[1].length > 40 || values[2].length > 120 || values[3].length > 500) throw fail(400, 'One or more profile fields are too long');
+  if (values[3]) { let url; try { url = new URL(values[3]); } catch { throw fail(400, 'Enter a valid portfolio URL'); } if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw fail(400, 'Enter a valid portfolio URL'); }
+  const { rows } = await pool.query(`UPDATE users SET headline=$1,phone=$2,location=$3,portfolio_url=$4,profile_updated_at=now()
+    WHERE id=$5 RETURNING name,email,phone,location,headline,portfolio_url,profile_updated_at`, [...values, req.user.id]);
+  res.json({ profile: rows[0] });
+}));
+app.get('/api/notifications', requireRole(), route(async (req, res) => {
+  const { rows } = await pool.query('SELECT id,application_id,kind,title,body,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100', [req.user.id]);
+  res.json({ notifications: rows, unread: rows.filter((item) => !item.read_at).length });
+}));
+app.patch('/api/notifications/:id/read', requireRole(), route(async (req, res) => {
+  const { rows } = await pool.query('UPDATE notifications SET read_at=coalesce(read_at,now()) WHERE id=$1 AND user_id=$2 RETURNING id,read_at', [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Notification not found');
+  res.json({ notification: rows[0] });
+}));
+app.post('/api/notifications/read-all', requireRole(), route(async (req, res) => {
+  await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL', [req.user.id]);
+  res.json({ ok: true });
+}));
+async function notifyUser(userId, applicationId, kind, title, body) {
+  await pool.query('INSERT INTO notifications(id,user_id,application_id,kind,title,body) VALUES($1,$2,$3,$4,$5,$6)', [crypto.randomUUID(), userId, applicationId || null, kind, title, body]);
+}
+async function sendProductEmail(to, subject, text) {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_FROM) return false;
+  const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined });
+  await transport.sendMail({ from: process.env.SMTP_FROM, to, subject, text });
+  return true;
+}
+
+async function sendUpcomingInterviewReminders() {
+  const { rows } = await pool.query(`SELECT a.id,a.interview_at,a.interview_timezone,a.interview_link,a.interview_interviewer,
+      a.candidate_id,c.name AS candidate_name,c.email AS candidate_email,j.title,j.company
+    FROM applications a JOIN users c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id
+    WHERE a.status='interview' AND a.interview_at > now() AND a.interview_at <= now() + interval '24 hours'
+      AND NOT EXISTS (SELECT 1 FROM interview_reminders r WHERE r.application_id=a.id AND r.interview_at=a.interview_at)`);
+  for (const application of rows) {
+    const inserted = await pool.query(`INSERT INTO interview_reminders(application_id,interview_at)
+      VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING application_id`, [application.id, application.interview_at]);
+    if (!inserted.rowCount) continue;
+    const when = formatEventDate(application.interview_at, application.interview_timezone);
+    const body = `${application.title} at ${application.company}: ${when} (${application.interview_timezone}).`;
+    await notifyUser(application.candidate_id, application.id, 'interview_reminder', 'Interview coming up', body);
+    sendProductEmail(application.candidate_email, `Reminder: ${application.title} interview`, `Hello ${application.candidate_name},\n\nThis is a reminder that your interview for ${application.title} at ${application.company} is scheduled within the next 24 hours: ${when} (${application.interview_timezone}).${application.interview_link ? `\nMeeting link: ${application.interview_link}` : ''}${application.interview_interviewer ? `\nInterviewer: ${application.interview_interviewer}` : ''}\n\nHireSmart`).catch((error) => console.error('Interview reminder email failed:', error));
+  }
+}
 
 app.post('/api/auth/forgot-password', route(async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -241,8 +294,8 @@ app.get('/api/admin/export', requireRole('admin'), route(async (req, res) => {
 }));
 
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
-  const [users, jobs, applications, counts, daily, stages, topJobs] = await Promise.all([
-    pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
+  const [users, jobs, applications, counts, daily, stages, topJobs, conversion] = await Promise.all([
+    pool.query("SELECT id,name,email,role,account_disabled,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
     pool.query(`${adminJobs} ORDER BY j.created_at DESC LIMIT 20`),
     pool.query(`${adminApplications} ORDER BY a.created_at DESC LIMIT 5`),
     pool.query(`SELECT (SELECT count(*) FROM users WHERE role <> 'admin')::int AS users,
@@ -266,8 +319,13 @@ app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => 
       count(a.id) FILTER (WHERE a.status='shortlisted')::int AS shortlisted
       FROM jobs j LEFT JOIN applications a ON a.job_id=j.id
       GROUP BY j.id ORDER BY applications DESC,j.created_at DESC LIMIT 6`),
+    pool.query(`SELECT count(*) FILTER (WHERE status IN ('interview','shortlisted','rejected'))::int AS reviewed,
+      count(*) FILTER (WHERE status='interview')::int AS interviewed,
+      count(*) FILTER (WHERE status='shortlisted')::int AS hired,
+      round((avg(extract(epoch FROM (interview_at-created_at))/86400) FILTER (WHERE interview_at IS NOT NULL))::numeric,1) AS avg_days_to_interview
+      FROM applications`),
   ]);
-  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows, stages: stages.rows, topJobs: topJobs.rows });
+  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows, stages: stages.rows, topJobs: topJobs.rows, conversion: conversion.rows[0] });
 }));
 app.get('/api/admin/applications/:id', requireRole('admin'), route(async (req, res) => {
   const { rows } = await pool.query(`SELECT a.*,j.title,j.company,j.location,j.description,j.required_skills,j.preferred_skills,
@@ -284,6 +342,27 @@ app.get('/api/admin/applications/:id', requireRole('admin'), route(async (req, r
   application.resume_text = application.share_resume ? application.extracted_text : null;
   delete application.extracted_text;
   res.json({ application, notes: notes.rows, events: events.rows });
+}));
+app.patch('/api/admin/users/:id/status', requireRole('admin'), route(async (req, res) => {
+  const disabled = req.body?.disabled;
+  if (typeof disabled !== 'boolean') throw fail(400, 'Choose whether to suspend this account');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query("UPDATE users SET account_disabled=$1 WHERE id=$2 AND role <> 'admin' RETURNING id,name,email,role,account_disabled", [disabled, req.params.id]);
+    if (!rows[0]) throw fail(404, 'Account not found');
+    await client.query('DELETE FROM sessions WHERE user_id=$1', [req.params.id]);
+    await client.query(`INSERT INTO admin_audit_log(id,admin_id,action,target_user_id,detail)
+      VALUES($1,$2,$3,$4,$5)`, [crypto.randomUUID(), req.user.id, disabled ? 'account_suspended' : 'account_restored', req.params.id, `Admin ${disabled ? 'suspended' : 'restored'} ${rows[0].email}`]);
+    await client.query('COMMIT');
+    res.json({ user: rows[0] });
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}));
+app.get('/api/admin/audit-log', requireRole('admin'), route(async (_req, res) => {
+  const { rows } = await pool.query(`SELECT l.id,l.action,l.detail,l.created_at,u.name AS admin_name
+    FROM admin_audit_log l JOIN users u ON u.id=l.admin_id ORDER BY l.created_at DESC LIMIT 100`);
+  res.json({ events: rows });
 }));
 
 function skills(value, required) {
@@ -509,6 +588,8 @@ app.post('/api/applications', requireRole('candidate'), route(async (req, res) =
     const { rows } = await pool.query(`INSERT INTO applications(id,job_id,candidate_id,resume_id,match_report,share_resume)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [crypto.randomUUID(), jobs[0].id, req.user.id, resume.id, report, req.body?.shareResume === true]);
     await logApplicationEvent(rows[0].id, req.user.id, 'application_submitted', 'Application submitted');
+    await notifyUser(jobs[0].recruiter_id, rows[0].id, 'new_application', 'New application received', `${req.user.name} applied for ${jobs[0].title} at ${jobs[0].company}.`);
+    sendProductEmail((await pool.query('SELECT email FROM users WHERE id=$1', [jobs[0].recruiter_id])).rows[0]?.email, `New application: ${jobs[0].title}`, `${req.user.name} applied for ${jobs[0].title} at ${jobs[0].company}. Sign in to HireSmart to review the application.`).catch((error) => console.error('Recruiter application email failed:', error));
     res.status(201).json({ application: rows[0] });
   } catch (error) {
     if (error.code === '23505') throw fail(409, 'You have already applied to this job');
@@ -520,6 +601,15 @@ app.patch('/api/applications/:id/share', requireRole('candidate'), route(async (
   const { rows } = await pool.query('UPDATE applications SET share_resume=$1 WHERE id=$2 AND candidate_id=$3 RETURNING id,share_resume', [req.body.shareResume, req.params.id, req.user.id]);
   if (!rows[0]) throw fail(404, 'Application not found');
   res.json({ application: rows[0] });
+}));
+app.patch('/api/applications/:id/withdraw', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query(`UPDATE applications SET status='withdrawn',interview_at=NULL,interview_timezone=NULL,interview_link=NULL,interview_interviewer=NULL
+    WHERE id=$1 AND candidate_id=$2 AND status NOT IN ('shortlisted','rejected') RETURNING id,job_id`, [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(409, 'This application cannot be withdrawn. It may already be closed or no longer available.');
+  await logApplicationEvent(rows[0].id, req.user.id, 'application_withdrawn', 'Candidate withdrew application');
+  const job = await pool.query('SELECT recruiter_id,title FROM jobs WHERE id=$1', [rows[0].job_id]);
+  await notifyUser(job.rows[0].recruiter_id, rows[0].id, 'application_withdrawn', 'Application withdrawn', `The candidate withdrew their application for ${job.rows[0].title}.`);
+  res.json({ ok: true });
 }));
 async function sharedApplication(req) {
   const { rows } = await pool.query(`SELECT r.stored_name,r.original_name,r.mime_type,r.extracted_text,a.share_resume
@@ -543,7 +633,8 @@ app.get('/api/applications', requireRole(), route(async (req, res) => {
     ? await pool.query(`SELECT a.*,j.title,j.company,u.name AS candidate_name,r.original_name AS resume_name
         FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id JOIN resumes r ON r.id=a.resume_id
         WHERE a.candidate_id=$1 ORDER BY a.created_at DESC`, [req.user.id])
-    : await pool.query(`SELECT a.*,j.title,j.company,u.name AS candidate_name,r.original_name AS resume_name
+    : await pool.query(`SELECT a.*,j.title,j.company,u.name AS candidate_name,u.headline AS candidate_headline,
+        u.location AS candidate_location,u.portfolio_url AS candidate_portfolio_url,r.original_name AS resume_name
         FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id JOIN resumes r ON r.id=a.resume_id
         WHERE j.recruiter_id=$1 ORDER BY a.created_at DESC`, [req.user.id]);
   res.json({ applications: rows });
@@ -575,7 +666,15 @@ async function sendInterviewNotification(application) {
   if (application.interview_interviewer) lines.push(`Interviewer: ${application.interview_interviewer}`);
   if (application.interview_link) lines.push(`Meeting link: ${application.interview_link}`);
   lines.push('', 'Please reply to the recruiter if you need help with the schedule.', '', 'HireSmart');
-  await transport.sendMail({ from: process.env.SMTP_FROM, to: application.candidate_email, subject: `Interview scheduled for ${application.title}`, text: lines.join('\n') });
+  const escapeIcs = (value) => String(value || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  const stamp = (value) => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const start = new Date(application.interview_at);
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  const calendar = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//HireSmart//Interview//EN','CALSCALE:GREGORIAN','METHOD:REQUEST','BEGIN:VEVENT',
+    `UID:${application.id}@hiresmart`,`DTSTAMP:${stamp(new Date())}`,`DTSTART:${stamp(start)}`,`DTEND:${stamp(end)}`,
+    `SUMMARY:${escapeIcs(`Interview: ${application.title}`)}`,`DESCRIPTION:${escapeIcs(`${application.company}${application.interview_interviewer ? ` · Interviewer: ${application.interview_interviewer}` : ''}${application.interview_link ? ` · Meeting: ${application.interview_link}` : ''}`)}`,
+    ...(application.interview_link ? [`URL:${application.interview_link}`] : []),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  await transport.sendMail({ from: process.env.SMTP_FROM, to: application.candidate_email, subject: `Interview scheduled for ${application.title}`, text: lines.join('\n'), attachments: [{ filename: 'hiresmart-interview.ics', content: calendar, contentType: 'text/calendar; method=REQUEST; charset=utf-8' }] });
   return true;
 }
 app.get('/api/applications/:id/activity', requireRole('recruiter'), route(async (req, res) => {
@@ -624,6 +723,7 @@ app.put('/api/applications/:id/interview', requireRole('recruiter'), route(async
   if (!rows[0]) throw fail(404, 'Application not found');
   const application = await recruiterApplication(req, req.params.id);
   await logApplicationEvent(req.params.id, req.user.id, previousApplication.interview_at ? 'interview_rescheduled' : 'interview_scheduled', `${previousApplication.interview_at ? 'Interview rescheduled' : 'Interview scheduled'} for ${formatEventDate(application.interview_at, application.interview_timezone)}`);
+  await notifyUser(application.candidate_id, application.id, previousApplication.interview_at ? 'interview_rescheduled' : 'interview_scheduled', previousApplication.interview_at ? 'Interview rescheduled' : 'Interview scheduled', `${application.title} at ${application.company}: ${formatEventDate(application.interview_at, application.interview_timezone)} (${application.interview_timezone}).`);
   let emailSent = false;
   try { emailSent = await sendInterviewNotification(application); } catch (error) { console.error('Interview notification failed:', error); }
   res.json({ application, emailSent });
@@ -636,6 +736,9 @@ app.patch('/api/applications/:id', requireRole('recruiter'), route(async (req, r
     WHERE a.id=$2 AND a.job_id=j.id AND j.recruiter_id=$3 RETURNING a.*`, [req.body.status, req.params.id, req.user.id]);
   if (!rows[0]) throw fail(404, 'Application not found');
   await logApplicationEvent(req.params.id, req.user.id, 'stage_changed', `Stage changed from ${previousApplication.status} to ${req.body.status}`);
+  await notifyUser(previousApplication.candidate_id, req.params.id, 'stage_changed', 'Application update', `Your application for ${previousApplication.title} moved to ${req.body.status}.`);
+  const { rows: candidateRows } = await pool.query('SELECT email FROM users WHERE id=$1', [previousApplication.candidate_id]);
+  sendProductEmail(candidateRows[0]?.email, `Application update: ${previousApplication.title}`, `Your application for ${previousApplication.title} at ${previousApplication.company} moved to ${req.body.status}.`).catch((error) => console.error('Candidate stage email failed:', error));
   res.json({ application: rows[0] });
 }));
 
@@ -655,8 +758,10 @@ app.use((error, req, res, _next) => {
 if (require.main === module) initDb().then(async () => {
   await seedDemoAdmin();
   await cleanupExpiredResumes();
+  await sendUpcomingInterviewReminders().catch((error) => console.error('Interview reminder check failed:', error));
   app.listen(port, () => console.log(`HireSmart is running at http://localhost:${port}`));
   setInterval(() => cleanupExpiredResumes().catch(console.error), 24 * 60 * 60 * 1000).unref();
+  setInterval(() => sendUpcomingInterviewReminders().catch((error) => console.error('Interview reminder check failed:', error)), 15 * 60 * 1000).unref();
 }).catch((error) => {
   console.error('Database setup failed. Check DATABASE_URL and PostgreSQL.', error.message);
   process.exitCode = 1;

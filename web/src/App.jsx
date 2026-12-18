@@ -142,9 +142,10 @@ function ApplicationTimeline({ status }) {
   const stages = [['applied', 'Applied'], ['reviewing', 'In review'], ['interview', 'Interview'], ['shortlisted', 'Shortlisted']];
   const current = stages.findIndex(([key]) => key === status);
   const rejected = status === 'rejected';
-  return <div className={`candidate-status-timeline${rejected ? ' is-rejected' : ''}`} aria-label={`Application status: ${rejected ? 'Not selected' : stages[current]?.[1] || 'Applied'}`}>
+  const withdrawn = status === 'withdrawn';
+  return <div className={`candidate-status-timeline${rejected ? ' is-rejected' : ''}`} aria-label={`Application status: ${withdrawn ? 'Withdrawn' : rejected ? 'Not selected' : stages[current]?.[1] || 'Applied'}`}>
     {stages.map(([key, label], index) => <div className={`candidate-status-step ${!rejected && index <= current ? 'is-complete' : ''} ${!rejected && index === current ? 'is-current' : ''}`} key={key}><i/><span>{label}</span></div>)}
-    {rejected && <div className="candidate-status-step is-current"><i/><span>Not selected</span></div>}
+    {(rejected || withdrawn) && <div className="candidate-status-step is-current"><i/><span>{withdrawn ? 'Withdrawn' : 'Not selected'}</span></div>}
   </div>;
 }
 
@@ -184,6 +185,7 @@ function CandidateDashboard({ user, jobs, applications, resumes, selectedResume,
     ['Interview', applications.filter((item) => item.status === 'interview').length, 'interview'],
     ['Shortlisted', applications.filter((item) => item.status === 'shortlisted').length, 'shortlisted'],
     ['Not selected', applications.filter((item) => item.status === 'rejected').length, 'rejected'],
+    ['Withdrawn', applications.filter((item) => item.status === 'withdrawn').length, 'withdrawn'],
   ];
   const foundSkills = analysis?.baselineReport ? [...analysis.baselineReport.required, ...analysis.baselineReport.preferred].filter((item) => item.evidence).map((item) => item.skill) : [];
   const missingSkills = analysis?.missingSkills || [];
@@ -444,14 +446,39 @@ function App() {
   const [pipelineJob, setPipelineJob] = useState('all');
   const [applicationDetail, setApplicationDetail] = useState(null);
   const [shareResume, setShareResume] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
 
   useEffect(() => { if (new URLSearchParams(window.location.search).has('reset')) { setUser(null); return; } api('/auth/me').then((data) => setUser(data.user)).catch(() => setUser(null)); }, []);
   useEffect(() => { if (user && user.role !== 'admin') refresh(user).catch((cause) => setError(cause.message)); }, [user]);
+  useEffect(() => {
+    if (!user || user.role === 'admin') return;
+    let active = true;
+    const loadNotifications = () => api('/notifications').then((result) => { if (active) setNotifications(result.notifications); }).catch(() => {});
+    loadNotifications();
+    const timer = window.setInterval(loadNotifications, 30000);
+    if (user.role === 'candidate') api('/profile').then((result) => setProfile(result.profile)).catch(() => {});
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user]);
+  async function markNotification(notification) {
+    if (!notification.read_at) {
+      await api(`/notifications/${notification.id}/read`, { method: 'PATCH' });
+      setNotifications((items) => items.map((item) => item.id === notification.id ? { ...item, read_at: new Date().toISOString() } : item));
+    }
+    if (notification.application_id) setView('applications');
+    setNotificationOpen(false);
+  }
+  async function markAllNotifications() {
+    await api('/notifications/read-all', { method: 'POST' });
+    setNotifications((items) => items.map((item) => ({ ...item, read_at: item.read_at || new Date().toISOString() })));
+  }
   async function refresh(current = user) {
-    const requests = [api(current.role === 'recruiter' ? '/jobs?mine=1' : '/jobs'), api('/applications')];
+    const requests = [api(current.role === 'recruiter' ? '/jobs?mine=1' : '/jobs'), api('/applications'), api('/notifications')];
     if (current.role === 'candidate') requests.push(api('/resumes'));
-    const [jobData, appData, resumeData] = await Promise.all(requests);
+    const [jobData, appData, notificationData, resumeData] = await Promise.all(requests);
     setJobs(jobData.jobs); setApplications(appData.applications);
+    setNotifications(notificationData.notifications);
     if (current.role === 'recruiter') setApplicationDetail((previous) => previous && appData.applications.some((item) => item.id === previous.id && item.share_resume) ? previous : null);
     if (resumeData) setResumes(resumeData.resumes);
   }
@@ -462,7 +489,7 @@ function App() {
     finally { setBusy(false); }
   }
   async function logout() {
-    try { await api('/auth/logout', { method: 'POST' }); } finally { setUser(null); setJobs([]); setResumes([]); setApplications([]); setReport(null); }
+    try { await api('/auth/logout', { method: 'POST' }); } finally { setUser(null); setJobs([]); setResumes([]); setApplications([]); setReport(null); setNotifications([]); setProfile(null); }
   }
   async function createJob(event) {
     event.preventDefault();
@@ -491,7 +518,7 @@ function App() {
     });
   }
   async function apply() {
-    await action(() => send('/applications', { jobId: selectedJob, resumeId: selectedResume, shareResume }), 'Application submitted. You can change CV sharing in Applications.');
+    await action(() => send('/applications', { jobId: selectedJob, resumeId: selectedResume, shareResume }), 'Application sent. We notified the recruiter. You can follow its progress in Applications.');
   }
   async function viewApplicationResume(application) {
     setError('');
@@ -506,7 +533,7 @@ function App() {
   }
   async function withdraw(application) {
     if (!window.confirm(`Withdraw your application for ${application.title}? The recruiter will no longer see it.`)) return;
-    await action(() => api(`/applications/${application.id}`, { method: 'DELETE' }), 'Application withdrawn.');
+    await action(() => api(`/applications/${application.id}/withdraw`, { method: 'PATCH' }), 'Application withdrawn. The recruiter has been notified.');
   }
   if (user === undefined) return <div className="loading-page">Loading HireSmart…</div>;
   if (!user) return <Auth onSuccess={(account) => { setUser(account); setView('overview'); setError(''); }} />;
@@ -538,7 +565,7 @@ function App() {
       setReviewId(null);
       setView(key); setError(''); setMessage('');
     }}/>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div>{!(recruiter && view === 'applications') && <TextSizeControl/>}<span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div id="main-content" className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : !recruiter && view === 'overview' ? 'candidate-content' : !recruiter && view === 'jobs' ? 'jobs-content' : ''}`}>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div>{!(recruiter && view === 'applications') && <TextSizeControl/>}<div className="notification-control"><button type="button" className="notification-trigger" aria-label={`Notifications, ${notifications.filter(item => !item.read_at).length} unread`} aria-expanded={notificationOpen} onClick={() => setNotificationOpen(!notificationOpen)}><Bell size={19}/>{notifications.some(item => !item.read_at) && <i>{notifications.filter(item => !item.read_at).length}</i>}</button>{notificationOpen && <section className="notification-menu" aria-label="Notifications"><header><strong>Notifications</strong><button type="button" onClick={markAllNotifications}>Mark all read</button></header>{notifications.length ? notifications.slice(0,12).map(item=><button type="button" className={`notification-item${item.read_at?'':' is-unread'}`} key={item.id} onClick={()=>markNotification(item)}><strong>{item.title}</strong><span>{item.body}</span><small>{fmtDate(item.created_at)}</small></button>) : <p className="notification-empty">Updates will appear here.</p>}</section>}</div><span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div id="main-content" className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : !recruiter && view === 'overview' ? 'candidate-content' : !recruiter && view === 'jobs' ? 'jobs-content' : ''}`}>
       {!(recruiter && view === 'applications') && !(view === 'overview' && !recruiter) && !(view === 'jobs' && !recruiter) && <section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{view === 'overview' ? `Hello, ${user.name.split(' ')[0]}` : view === 'new-job' && editingJob ? 'Edit job' : nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">{{overview: recruiter ? 'Here’s a look at your hiring activity.' : 'Here’s your job search at a glance.', jobs: recruiter ? 'Manage your listings and decide which roles are open.' : 'Find a role and compare it with your CV.', 'new-job': 'Tell candidates what the role involves and which skills matter.', match: 'See how your experience fits a role before you apply.', improve: 'Refine your wording and save a separate version.', applications: recruiter ? 'Review evidence and update each candidate’s stage.' : 'Track your progress and manage CV access.', profile: 'Manage your uploads and choose a CV to improve.'}[view]}</p></div></section>}
       {error && <p className="error banner" role="alert">{error}</p>}{message && <p className="success banner" role="status">{message}</p>}
       {view === 'improve' && !recruiter && <CvImprovementStudio api={api} send={send} jobs={jobs} resumes={resumes} selectedJob={selectedJob} setSelectedJob={setSelectedJob} selectedResume={selectedResume} setSelectedResume={setSelectedResume} />}
@@ -571,14 +598,14 @@ function App() {
       {view === 'new-job' && recruiter && <section className="panel job-form-panel"><form key={editingJob?.id || 'new'} className="form-stack" onSubmit={createJob}><div className="form-grid"><label>Job title<input name="title" defaultValue={editingJob?.title || ''} required maxLength="160" placeholder="Backend Developer" /></label><label>Company<input name="company" defaultValue={editingJob?.company || ''} required maxLength="160" placeholder="Your company" /></label><label>Location<input name="location" defaultValue={editingJob?.location || ''} required maxLength="160" placeholder="Dhaka · Hybrid" /></label></div><label>Description<textarea name="description" defaultValue={editingJob?.description || ''} required rows="5" maxLength="10000" placeholder="Describe the responsibilities, team, and experience needed." /></label><div className="form-grid skill-fields"><SkillField label="Required skills" value={requiredSkills} onChange={setRequiredSkills} placeholder="e.g. JavaScript" /><SkillField label="Preferred skills" value={preferredSkills} onChange={setPreferredSkills} placeholder="e.g. Docker" /></div>{editingJob && <p className="hint">Skill requirements stay fixed once someone has applied. You can still update the job details.</p>}<div className="action-row"><button className="button button-dark publish-button" disabled={busy}>{editingJob ? 'Save changes' : 'Publish job'}</button>{editingJob && <button type="button" className="button button-outline" onClick={() => { setEditingJob(null); setView('jobs'); }}>Cancel</button>}</div></form></section>}
       {view === 'jobs' && !recruiter && <CandidateJobs jobs={jobs} applications={applications} resumes={resumes} search={search} setSearch={setSearch} selectedResume={selectedResume} setSelectedResume={setSelectedResume} setSelectedJob={setSelectedJob} setReport={setReport} setView={setView}/>}
       {view === 'jobs' && recruiter && <><div className="section-heading"><h3>Your posted jobs</h3>{!recruiter && <input className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search jobs" aria-label="Search jobs" />}</div>{filteredJobs.length ? <div className="cards-list">{filteredJobs.map((job) => <article className="panel job-card" key={job.id}><div><span className="section-eyebrow">{job.company} · {job.location}</span><h3>{job.title}</h3><p>{job.description}</p><div className="skills">{job.required_skills.map((skill) => <span key={skill}>{skill}</span>)}</div><small className="muted">Posted {fmtDate(job.created_at)} · {job.status}</small></div><div className="job-actions"><button className="button button-outline" onClick={() => editJob(job)}>Edit job</button><button className="button button-outline" disabled={busy} onClick={() => action(() => send(`/jobs/${job.id}`, { status: job.status === 'open' ? 'closed' : 'open' }, 'PATCH'))}>{job.status === 'open' ? 'Close job' : 'Reopen job'}</button></div></article>)}</div> : <div className="panel empty">No jobs yet. Post your first role.</div>}</>}
-      {view === 'profile' && !recruiter && <><section className="panel"><h3>Upload a CV</h3><p className="muted">Readable PDF or DOCX, up to 5 MB. The file stays private and is never served from the website.</p><form className="form-stack" onSubmit={uploadResume}><input type="file" name="resume" accept=".pdf,.docx" required /><button className="button button-dark" disabled={busy}>Upload and extract text</button></form></section><section className="panel"><h3>My CVs</h3>{resumes.length ? resumes.map((resume) => <div className="list-row" key={resume.id}><span>{resume.original_name}</span><small>{fmtDate(resume.created_at)}</small><button className="text-link" onClick={() => { setSelectedResume(resume.id); setView('match'); }}>Use for matching →</button><button className="text-link" onClick={() => { setSelectedResume(resume.id); setView('improve'); }}>Improve CV →</button><button className="text-link danger" disabled={busy || resume.used_in_application} title={resume.used_in_application ? 'Withdraw applications using this CV first' : 'Delete CV'} onClick={() => deleteResume(resume)}>Delete</button>{resume.used_in_application && <small>Withdraw linked applications before deleting</small>}</div>) : <p className="muted">No CV uploaded yet.</p>}</section>{preview && <section className="panel"><h3>Extracted text preview</h3><pre className="preview">{preview}</pre><p className="hint">Check that the extraction is readable before relying on a report.</p></section>}</>}
+      {view === 'profile' && !recruiter && <><section className="panel"><h3>Candidate profile</h3><p className="muted">Add the details you want recruiters to see when reviewing your application.</p><form className="form-stack" onSubmit={async event=>{event.preventDefault();const form=new FormData(event.currentTarget);await action(async()=>{const result=await send('/profile',{headline:form.get('headline'),phone:form.get('phone'),location:form.get('location'),portfolioUrl:form.get('portfolioUrl')},'PUT');setProfile(result.profile);},'Profile saved.')}}><div className="form-grid"><label>Professional headline<input name="headline" maxLength="160" defaultValue={profile?.headline||''} placeholder="Product designer · 5 years"/></label><label>Phone<input name="phone" maxLength="40" defaultValue={profile?.phone||''} placeholder="+880…"/></label><label>Location<input name="location" maxLength="120" defaultValue={profile?.location||''} placeholder="Dhaka, Bangladesh"/></label><label>Portfolio or LinkedIn URL<input name="portfolioUrl" type="url" maxLength="500" defaultValue={profile?.portfolio_url||''} placeholder="https://…"/></label></div><button className="button button-dark" disabled={busy}>Save profile</button></form></section><section className="panel"><h3>Upload a CV</h3><p className="muted">Readable PDF or DOCX, up to 5 MB. The file stays private and is never served from the website.</p><form className="form-stack" onSubmit={uploadResume}><input type="file" name="resume" accept=".pdf,.docx" required /><button className="button button-dark" disabled={busy}>Upload and extract text</button></form></section><section className="panel"><h3>My CVs</h3>{resumes.length ? resumes.map((resume) => <div className="list-row" key={resume.id}><span>{resume.original_name}</span><small>{fmtDate(resume.created_at)}</small><button className="text-link" onClick={() => { setSelectedResume(resume.id); setView('match'); }}>Use for matching →</button><button className="text-link" onClick={() => { setSelectedResume(resume.id); setView('improve'); }}>Improve CV →</button><button className="text-link danger" disabled={busy || resume.used_in_application} title={resume.used_in_application ? 'Withdraw applications using this CV first' : 'Delete CV'} onClick={() => deleteResume(resume)}>Delete</button>{resume.used_in_application && <small>Withdraw linked applications before deleting</small>}</div>) : <p className="muted">No CV uploaded yet.</p>}</section>{preview && <section className="panel"><h3>Extracted text preview</h3><pre className="preview">{preview}</pre><p className="hint">Check that the extraction is readable before relying on a report.</p></section>}</>}
       {view === 'match' && !recruiter && <><section className="panel"><h3>CV match studio</h3><p className="muted">Select a job and uploaded CV. Matching checks exact skill phrases and shows the source line for each match.</p><div className="form-grid"><label>Job<select value={selectedJob} onChange={(event) => { setSelectedJob(event.target.value); setReport(null); }}><option value="">Select a job</option>{jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}</select></label><label>CV<select value={selectedResume} onChange={(event) => { setSelectedResume(event.target.value); setReport(null); }}><option value="">Select a CV</option>{resumes.map((resume) => <option key={resume.id} value={resume.id}>{resume.original_name}</option>)}</select></label></div><label className="consent-control"><input type="checkbox" checked={shareResume} onChange={(event) => setShareResume(event.target.checked)} /><span><strong>Share this CV with the recruiter</strong><small>The recruiter can read and download this CV only while you allow access. You can change this later.</small></span></label><div className="action-row"><button className="button button-dark" disabled={busy || !selectedJob || !selectedResume} onClick={analyze}>Analyze CV</button><button className="button button-outline" disabled={busy || !selectedJob || !selectedResume} onClick={apply}>Apply to job</button><button className="button button-outline" disabled={!selectedResume} onClick={() => setView('improve')}>Improve this CV →</button></div>{!resumes.length && <p className="hint">Upload a CV in My CVs first.</p>}</section><Report report={report} /></>}
       {view === 'applications' && recruiter && <RecruiterPipeline api={api} jobs={jobs} applications={applications} busy={busy} setBusy={setBusy} setError={setError} refresh={refresh} send={send} viewApplicationResume={viewApplicationResume} applicationDetail={applicationDetail} setApplicationDetail={setApplicationDetail} onPostJob={() => { setEditingJob(null); setRequiredSkills([]); setPreferredSkills([]); setView('new-job'); }} />}
       {view === 'applications' && !recruiter && <>
         <div className="section-heading"><h3>{recruiter ? 'Candidate pipeline' : 'My applications'}</h3></div>
         {recruiter && <div className="pipeline-filters"><label>Job<select value={pipelineJob} onChange={(event) => setPipelineJob(event.target.value)}><option value="all">All jobs</option>{jobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}</select></label><label>Stage<select value={pipelineStatus} onChange={(event) => setPipelineStatus(event.target.value)}><option value="all">All stages</option>{['applied', 'reviewing', 'interview', 'shortlisted', 'rejected'].map((status) => <option key={status} value={status}>{status}</option>)}</select></label><span>{filteredApplications.length} shown</span></div>}
         {filteredApplications.length ? <div className="cards-list">{filteredApplications.map((application) => <article className="panel application-card" key={application.id}>
-          <div className="application-top"><div><span className="section-eyebrow">{application.company} · {fmtDate(application.created_at)}</span><h3>{application.title}</h3><p className="muted">{recruiter ? application.candidate_name : application.resume_name}</p></div><span className="status-pill" data-stage={application.status}>{application.status}</span></div>
+          <div className="application-top"><div><span className="section-eyebrow">{application.company} · {fmtDate(application.created_at)}</span><h3>{application.title}</h3><p className="muted">{recruiter ? application.candidate_name : application.resume_name}</p>{recruiter&&application.candidate_headline&&<p className="candidate-profile-summary">{application.candidate_headline}{application.candidate_location?` · ${application.candidate_location}`:''}{application.candidate_portfolio_url&&<> · <a href={application.candidate_portfolio_url} target="_blank" rel="noopener noreferrer">Portfolio <ArrowUpRight size={14}/></a></>}</p>}</div><span className="status-pill" data-stage={application.status}>{application.status}</span></div>
           {!recruiter && application.status === 'interview' && application.interview_at && <section className="candidate-interview-details"><div className="candidate-interview-heading"><span className="candidate-interview-icon"><CalendarDays size={20}/></span><div><h4>Interview scheduled</h4><p>{formatInterviewDate(application.interview_at, application.interview_timezone)}</p></div></div><p className="candidate-interview-timezone">Timezone: {application.interview_timezone || 'Your local timezone'}</p>{application.interview_interviewer&&<p className="candidate-interviewer"><strong>Interviewer</strong>{application.interview_interviewer}</p>}{application.interview_link?<a className="button button-dark" href={application.interview_link} target="_blank" rel="noopener noreferrer">Join interview<ArrowUpRight size={16}/></a>:<p className="candidate-interview-note">The recruiter has not added a meeting link yet.</p>}</section>}
           {!recruiter && <ApplicationTimeline status={application.status}/>}
           <details className="report-disclosure" open={reviewId === application.id}><summary id={'review-' + application.id}><span className="mini-score">{application.match_report.score}%</span><strong>Skill evidence</strong><span className="summary-hint">View report</span></summary><Report report={application.match_report} /></details>

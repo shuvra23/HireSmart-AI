@@ -29,13 +29,14 @@ const columns = {
     ['Location','location'], ['Posted','created_at'], ['Status','status'], ['Applications','application_count']],
   applications: [['Applicant','candidate_name'], ['Email','candidate_email'], ['Job title','title'],
     ['Company','company'], ['Stage','status'], ['Applied','created_at']],
-  users: [['Name','name'], ['Email','email'], ['Role','role'], ['Joined','created_at']],
+  users: [['Name','name'], ['Email','email'], ['Role','role'], ['Joined','created_at'], ['Account','account_disabled']],
 };
 
 function AdminTable({ kind, rows, showApplicants, openApplication }) {
   const fields = columns[kind];
   function cell(item, key) {
     if (key === 'created_at') return <time dateTime={item.created_at}>{date(item.created_at)}</time>;
+    if (key === 'account_disabled') return <span className="ad-badge" data-state={item.account_disabled ? 'closed' : 'open'}>{item.account_disabled ? 'Suspended' : 'Active'}</span>;
     if (key === 'status' || key === 'role') return <span className="ad-badge" data-state={item[key]}>{item[key]}</span>;
     if (key === 'application_count') {
       const count = item.application_count;
@@ -84,7 +85,7 @@ function AdminApplicationDetail({ detail, onClose }) {
 }
 
 function AdminAnalytics({ data }) {
-  const stageLabels = { applied: 'Applied', reviewing: 'In review', interview: 'Interview', shortlisted: 'Shortlisted', rejected: 'Not selected' };
+  const stageLabels = { applied: 'Applied', reviewing: 'In review', interview: 'Interview', shortlisted: 'Shortlisted', rejected: 'Not selected', withdrawn: 'Withdrawn' };
   const stageRows = Object.fromEntries((data.stages || []).map((item) => [item.status, item.count]));
   const maxDaily = Math.max(1, ...(data.daily || []).map((item) => item.applications));
   const totalApplications = data.counts.applications || 0;
@@ -94,7 +95,7 @@ function AdminAnalytics({ data }) {
     <header className="ad-analytics-heading"><div><span className="ad-kicker"><BarChart3 size={15}/> OPERATIONS SIGNALS</span><h2>Hiring analytics</h2><p>See where applications are moving and which roles need attention.</p></div><span className="ad-analytics-updated"><TrendingUp size={16}/> Live from your workspace</span></header>
     <div className="ad-analytics-grid">
       <article className="ad-analytics-card ad-funnel-card"><div className="ad-analytics-card-heading"><div><span>Application funnel</span><strong>{totalApplications ? `${Math.round((shortlisted / totalApplications) * 100)}%` : '—'}</strong></div><small>shortlisted rate</small></div><div className="ad-funnel-list">{Object.entries(stageLabels).map(([key, label]) => <div className="ad-funnel-row" key={key}><span>{label}</span><i><b style={{ width: `${totalApplications ? Math.max(4, (stageRows[key] || 0) / totalApplications * 100) : 4}%` }}/></i><strong>{stageRows[key] || 0}</strong></div>)}</div></article>
-      <article className="ad-analytics-card"><div className="ad-analytics-card-heading"><div><span>Application activity</span><strong>{interviewed}</strong></div><small>interviews scheduled</small></div><div className="ad-daily-bars" aria-label="Applications received over the last seven days">{(data.daily || []).map((item) => <div key={item.label}><i style={{ height: `${Math.max(8, item.applications / maxDaily * 100)}%` }} title={`${item.label}: ${item.applications} applications`}/><small>{item.label.split(' ')[1]}</small></div>)}</div></article>
+      <article className="ad-analytics-card"><div className="ad-analytics-card-heading"><div><span>Application activity</span><strong>{interviewed}</strong></div><small>interviews scheduled</small></div><p className="ad-report-stat">{data.conversion?.avg_days_to_interview ?? '—'} days average to interview</p><div className="ad-daily-bars" aria-label="Applications received over the last seven days">{(data.daily || []).map((item) => <div key={item.label}><i style={{ height: `${Math.max(8, item.applications / maxDaily * 100)}%` }} title={`${item.label}: ${item.applications} applications`}/><small>{item.label.split(' ')[1]}</small></div>)}</div></article>
       <article className="ad-analytics-card ad-top-jobs"><div className="ad-analytics-card-heading"><div><span>Roles by demand</span><strong>{data.topJobs?.length || 0}</strong></div><small>published roles</small></div><div className="ad-top-job-list">{(data.topJobs || []).slice(0, 4).map((job) => <div key={job.id}><span><strong>{job.title}</strong><small>{job.company} · {job.applications} {job.applications === 1 ? 'application' : 'applications'}</small></span><b>{job.interviews} interviews</b></div>)}</div></article>
     </div>
   </section>;
@@ -134,6 +135,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
   const [detailId, setDetailId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailError, setDetailError] = useState('');
+  const [audit, setAudit] = useState([]);
   async function refresh() {
     setLoading(true);
     setError('');
@@ -144,6 +146,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     finally { setLoading(false); }
   }
   useEffect(() => { refresh(); }, []);
+  useEffect(() => { if (view === 'users') api('/admin/audit-log').then(result=>setAudit(result.events)).catch(()=>setAudit([])); }, [view, data]);
   useEffect(() => {
     if (!detailId) { setDetail(null); return undefined; }
     let active = true;
@@ -188,11 +191,17 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
   }
   const showApplicants = item => navigate('applications', '', { id:item.job_id || item.id, title:item.title, company:item.company });
   const openApplication = id => setDetailId(id);
+  async function toggleUser(user) {
+    const action = user.account_disabled ? 'restore' : 'suspend';
+    if (!window.confirm(`${action === 'suspend' ? 'Suspend' : 'Restore'} ${user.name}'s account? This will sign out all active sessions.`)) return;
+    try { await api(`/admin/users/${user.id}/status`, { method:'PATCH', body:JSON.stringify({ disabled:!user.account_disabled }) }); await refresh(); }
+    catch (cause) { setDirectoryError(cause.message); }
+  }
   const overview = view === 'overview';
   const title = nav.find(([key]) => key === view)[1];
   const items = data?.users || [];
   const states = view === 'jobs' ? ['open','closed'] : view === 'applications'
-    ? ['applied','reviewing','interview','shortlisted','rejected'] : ['candidate','recruiter'];
+    ? ['applied','reviewing','interview','shortlisted','rejected','withdrawn'] : ['candidate','recruiter'];
   const matches = directory ? records?.items || [] : items.filter(item => (!filter || item.role === filter) &&
     [item.name,item.email,item.role].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const total = directory ? records?.total || 0 : matches.length;
@@ -234,6 +243,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
           {directoryError && <p role="alert">{directoryError}</p>}
           {pending && !directoryError && <p>Loading {view}…</p>}
           {matches.length > 0 && <AdminTable kind={view} rows={matches} showApplicants={showApplicants} openApplication={openApplication}/>}
+          {view === 'users' && <section className="ad-user-controls"><h2>Account access</h2><p>Suspend or restore candidate and recruiter access. Existing sessions are signed out when an account is suspended.</p><div className="ad-user-actions">{matches.map(account=><article key={account.id}><span><strong>{account.name}</strong><small>{account.email} · {account.role}</small></span><button className={account.account_disabled?'ad-restore':'ad-suspend'} onClick={()=>toggleUser(account)}>{account.account_disabled?'Restore access':'Suspend access'}</button></article>)}</div><h3>Recent admin actions</h3>{audit.length?audit.slice(0,8).map(event=><p className="ad-audit-row" key={event.id}><strong>{event.action.replaceAll('_',' ')}</strong><span>{event.detail}</span><time>{date(event.created_at)}</time></p>):<p className="ad-empty-inline">No admin actions recorded yet.</p>}</section>}
           {!pending && !matches.length && <p>{query || filter ? 'No matching records.' : 'No '+view+' yet.'}</p>}
           {(query || filter || from || to) && <button className="ad-clear" onClick={() => navigate(view,'',job)}>Clear filters</button>}
           {directory && total > 20 && <header className="ad-pages">
