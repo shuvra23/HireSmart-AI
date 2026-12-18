@@ -40,6 +40,8 @@ The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/hea
 3. Choose the job and CV in **CV match studio** to inspect the evidence report, then apply.
 4. As a recruiter, open **Candidate pipeline** to review the application and update its stage.
 
+Candidates choose whether to share the uploaded CV with each recruiter when applying, and can change that choice later from **Applications**. A recruiter can read or download a CV only while that application grants access. Recruiters can edit job details, and can edit skill requirements until the first application arrives. The pipeline has job and stage filters.
+
 When posting a job, add required and preferred skills one at a time using the **+ Add skill** buttons or the Enter key. Required skills need at least one entry.
 
 ## Local admin demo
@@ -47,6 +49,12 @@ When posting a job, add required and preferred skills one at a time using the **
 For a local admin dashboard, set `ENABLE_DEMO_ADMIN=true` in `.env` and restart the API. Sign in with `admin@hiresmart.local` and `HireSmartAdmin!2026`. This fixed demo account can view live user, job, and application summaries. It cannot be created through registration or used when `NODE_ENV=production`. Do not expose the demo server to the public internet.
 
 The matcher looks for skill phrases in extracted CV text. It uses extra context checks for ambiguous names such as Go, R, and C, but it can still miss relevant experience or find incidental mentions. Review the source lines and the whole application before making a decision. Scanned image PDFs need OCR and are not supported yet.
+
+Run `npm run evaluate:matcher` to see precision and recall on the small synthetic example set in `test/fixtures/match-cases.json`. This checks common false matches; it is not a validation study with real candidate CVs.
+
+## Sign in and password recovery
+
+After five failed sign-in attempts for an email and IP address within 15 minutes, sign in is temporarily blocked. **Forgot password?** creates a link valid for 30 minutes. On localhost without SMTP settings, the link appears on the screen so you can test it. For a deployed app, configure `APP_ORIGIN`, `SMTP_HOST`, `SMTP_FROM`, and any required `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, or `SMTP_SECURE` values in `.env`. Production password recovery needs SMTP configured.
 
 ## CV privacy and deletion
 

@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const multer = require('multer');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
+const nodemailer = require('nodemailer');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -10,6 +11,7 @@ const { promisify } = require('node:util');
 const { execFile } = require('node:child_process');
 const { pool, initDb } = require('./api/db');
 const { matchResume } = require('./api/match');
+const { createThrottle } = require('./api/throttle');
 
 const app = express();
 const port = Number(process.env.PORT || 8000);
@@ -21,6 +23,9 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 const demoAdmin = { name: 'HireSmart Admin', email: 'admin@hiresmart.local', password: 'HireSmartAdmin!2026' };
 const demoAdminEnabled = process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_ADMIN === 'true';
 const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+const loginThrottle = createThrottle({ limit: 5, windowMs: 15 * 60 * 1000 });
+const ipLoginThrottle = createThrottle({ limit: 30, windowMs: 15 * 60 * 1000 });
+const resetThrottle = createThrottle({ limit: 5, windowMs: 15 * 60 * 1000 });
 if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error('CV_RETENTION_DAYS must be a positive whole number');
 
 async function cleanupExpiredResumes() {
@@ -114,9 +119,16 @@ app.post('/api/auth/register', route(async (req, res) => {
 app.post('/api/auth/login', route(async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string') throw fail(400, 'Enter your email and password');
-  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email.trim().toLowerCase()]);
+  const normalizedEmail = email.trim().toLowerCase();
+  const key = `${req.ip}:${normalizedEmail}`;
+  if (!loginThrottle.check(key) || !ipLoginThrottle.check(req.ip)) throw fail(429, 'Too many sign-in attempts. Try again in 15 minutes.');
+  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [normalizedEmail]);
   if (rows[0]?.role === 'admin' && (!demoAdminEnabled || !isLoopback(req))) throw fail(403, 'Admin demo is available only on localhost');
-  if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) throw fail(401, 'Invalid email or password');
+  if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) {
+    loginThrottle.record(key); ipLoginThrottle.record(req.ip);
+    throw fail(401, 'Invalid email or password');
+  }
+  loginThrottle.clear(key);
   await createSession(res, rows[0].id);
   res.json({ user: publicUser(rows[0]) });
 }));
@@ -127,6 +139,50 @@ app.post('/api/auth/logout', route(async (req, res) => {
   res.json({ ok: true });
 }));
 app.get('/api/auth/me', route(async (req, res) => res.json({ user: await currentUser(req) })));
+
+app.post('/api/auth/forgot-password', route(async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw fail(400, 'Enter a valid email address');
+  if (!resetThrottle.check(req.ip)) throw fail(429, 'Too many reset requests. Try again later.');
+  resetThrottle.record(req.ip);
+  const smtpReady = Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
+  if (process.env.NODE_ENV === 'production' && !smtpReady) throw fail(503, 'Password reset email is not configured');
+  const { rows } = await pool.query("SELECT id FROM users WHERE email=$1 AND role <> 'admin'", [email]);
+  if (!rows[0]) return res.json({ message: 'If that email has an account, a reset link has been sent.' });
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  await pool.query("INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES($1,$2,now() + interval '30 minutes')", [tokenHash, rows[0].id]);
+  const resetUrl = new URL(process.env.APP_ORIGIN || 'http://localhost:5173');
+  resetUrl.searchParams.set('reset', token);
+  if (smtpReady) {
+    try {
+      const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined });
+      await transport.sendMail({ from: process.env.SMTP_FROM, to: email, subject: 'Reset your HireSmart password', text: `Open this link to reset your password. It expires in 30 minutes.\n\n${resetUrl.toString()}` });
+    } catch (error) {
+      await pool.query('DELETE FROM password_resets WHERE token_hash=$1', [tokenHash]);
+      console.error('Password reset email failed:', error);
+      throw fail(503, 'Could not send a reset email. Try again later.');
+    }
+  }
+  res.json({ message: 'If that email has an account, a reset link has been sent.', ...(!smtpReady && isLoopback(req) ? { resetUrl: resetUrl.toString() } : {}) });
+}));
+app.post('/api/auth/reset-password', route(async (req, res) => {
+  const { token, password } = req.body || {};
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof password !== 'string' || password.length < 10 || password.length > 128) throw fail(400, 'Provide a valid reset link and a password of at least 10 characters');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('DELETE FROM password_resets WHERE token_hash=$1 AND expires_at>now() RETURNING user_id', [hashToken(token)]);
+    if (!rows[0]) throw fail(400, 'This reset link is invalid or expired');
+    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [await hashPassword(password), rows[0].user_id]);
+    await client.query('DELETE FROM sessions WHERE user_id=$1', [rows[0].user_id]);
+    await client.query('DELETE FROM password_resets WHERE user_id=$1', [rows[0].user_id]);
+    await client.query('COMMIT');
+    setSessionCookie(res, '', 0);
+    res.json({ ok: true });
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}));
 
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
   const [users, jobs, applications, counts] = await Promise.all([
@@ -148,6 +204,12 @@ function skills(value, required) {
   if ((required && !result.length) || result.some((item) => item.length > 60)) throw fail(400, 'Add at least one valid required skill');
   return result;
 }
+function jobInput(body) {
+  const { title, company, location, description } = body || {};
+  if ([title, company, location, description].some((value) => typeof value !== 'string' || !value.trim()) ||
+      title.length > 160 || company.length > 160 || location.length > 160 || description.length > 10000) throw fail(400, 'Complete the job details');
+  return { title: title.trim(), company: company.trim(), location: location.trim(), description: description.trim(), required: skills(body.requiredSkills, true), preferred: skills(body.preferredSkills || [], false) };
+}
 app.get('/api/jobs', route(async (req, res) => {
   const user = await currentUser(req);
   const own = req.query.mine === '1' && user?.role === 'recruiter';
@@ -163,14 +225,23 @@ app.get('/api/jobs/:id', route(async (req, res) => {
   res.json({ job: rows[0] });
 }));
 app.post('/api/jobs', requireRole('recruiter'), route(async (req, res) => {
-  const { title, company, location, description } = req.body || {};
-  if ([title, company, location, description].some((value) => typeof value !== 'string' || !value.trim()) ||
-      title.length > 160 || company.length > 160 || location.length > 160 || description.length > 10000) throw fail(400, 'Complete the job details');
-  const required = skills(req.body.requiredSkills, true);
-  const preferred = skills(req.body.preferredSkills || [], false);
+  const { title, company, location, description, required, preferred } = jobInput(req.body);
   const { rows } = await pool.query(`INSERT INTO jobs(id,recruiter_id,title,company,location,description,required_skills,preferred_skills)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [crypto.randomUUID(), req.user.id, title.trim(), company.trim(), location.trim(), description.trim(), required, preferred]);
   res.status(201).json({ job: rows[0] });
+}));
+app.put('/api/jobs/:id', requireRole('recruiter'), route(async (req, res) => {
+  const input = jobInput(req.body);
+  const { rows: existing } = await pool.query('SELECT * FROM jobs WHERE id=$1 AND recruiter_id=$2', [req.params.id, req.user.id]);
+  if (!existing[0]) throw fail(404, 'Job not found');
+  const skillsChanged = JSON.stringify(existing[0].required_skills) !== JSON.stringify(input.required) || JSON.stringify(existing[0].preferred_skills) !== JSON.stringify(input.preferred);
+  if (skillsChanged) {
+    const { rows } = await pool.query('SELECT 1 FROM applications WHERE job_id=$1 LIMIT 1', [req.params.id]);
+    if (rows.length) throw fail(409, 'Skill requirements cannot change after candidates have applied');
+  }
+  const { rows } = await pool.query(`UPDATE jobs SET title=$1,company=$2,location=$3,description=$4,required_skills=$5,preferred_skills=$6
+    WHERE id=$7 AND recruiter_id=$8 RETURNING *`, [input.title, input.company, input.location, input.description, input.required, input.preferred, req.params.id, req.user.id]);
+  res.json({ job: rows[0] });
 }));
 app.patch('/api/jobs/:id', requireRole('recruiter'), route(async (req, res) => {
   if (!['open', 'closed'].includes(req.body?.status)) throw fail(400, 'Invalid job status');
@@ -252,13 +323,36 @@ app.post('/api/applications', requireRole('candidate'), route(async (req, res) =
   if (!jobs[0]) throw fail(404, 'Job not found');
   const report = matchResume(jobs[0], resume.extracted_text);
   try {
-    const { rows } = await pool.query(`INSERT INTO applications(id,job_id,candidate_id,resume_id,match_report)
-      VALUES($1,$2,$3,$4,$5) RETURNING *`, [crypto.randomUUID(), jobs[0].id, req.user.id, resume.id, report]);
+    const { rows } = await pool.query(`INSERT INTO applications(id,job_id,candidate_id,resume_id,match_report,share_resume)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [crypto.randomUUID(), jobs[0].id, req.user.id, resume.id, report, req.body?.shareResume === true]);
     res.status(201).json({ application: rows[0] });
   } catch (error) {
     if (error.code === '23505') throw fail(409, 'You have already applied to this job');
     throw error;
   }
+}));
+app.patch('/api/applications/:id/share', requireRole('candidate'), route(async (req, res) => {
+  if (typeof req.body?.shareResume !== 'boolean') throw fail(400, 'Choose whether to share your CV');
+  const { rows } = await pool.query('UPDATE applications SET share_resume=$1 WHERE id=$2 AND candidate_id=$3 RETURNING id,share_resume', [req.body.shareResume, req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  res.json({ application: rows[0] });
+}));
+async function sharedApplication(req) {
+  const { rows } = await pool.query(`SELECT r.stored_name,r.original_name,r.mime_type,r.extracted_text,a.share_resume
+    FROM applications a JOIN jobs j ON j.id=a.job_id JOIN resumes r ON r.id=a.resume_id
+    WHERE a.id=$1 AND j.recruiter_id=$2`, [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  if (!rows[0].share_resume) throw fail(403, 'The candidate has not shared this CV');
+  return rows[0];
+}
+app.get('/api/applications/:id/resume-text', requireRole('recruiter'), route(async (req, res) => {
+  const resume = await sharedApplication(req);
+  res.json({ resume: { original_name: resume.original_name, extracted_text: resume.extracted_text } });
+}));
+app.get('/api/applications/:id/resume-file', requireRole('recruiter'), route(async (req, res) => {
+  const resume = await sharedApplication(req);
+  const file = await fs.readFile(path.join(storageDirectory, resume.stored_name));
+  res.attachment(resume.original_name).type(resume.mime_type).send(file);
 }));
 app.get('/api/applications', requireRole(), route(async (req, res) => {
   const { rows } = req.user.role === 'candidate'

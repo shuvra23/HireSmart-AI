@@ -4,21 +4,28 @@ function normalizeSkill(skill) {
 
 // These names are also ordinary words or letters. Require a technical context
 // before treating them as evidence of a programming skill.
-const ambiguousSkills = new Set(['go', 'r', 'c']);
-const technicalContext = /\b(skills?|technologies|tech stack|languages?|programming|software|developer|development|backend|frontend|engineer|engineering|code|coded|coding|built|api|microservices?|golang|statistical|analytics?|data science)\b/i;
+const ambiguousSkills = new Set(['go', 'r', 'c', 'react', 'excel']);
+const technicalContext = /\b(skills?|technologies|tech stack|languages?|programming|programmed|software|developer|development|backend|frontend|engineer|engineering|embedded|code|coded|coding|built|api|microservices?|golang|statistical|analytics?|analysis|spreadsheet|financial|data science)\b/i;
 
 function skillEvidence(text, skill) {
   const normalized = normalizeSkill(skill);
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const match = lines.find((line) => {
     const lower = line.toLowerCase();
-    if (ambiguousSkills.has(normalized) && (!technicalContext.test(line) ||
-        (normalized === 'go' && /\bgo\s+to\b/i.test(line)))) return false;
+    if (ambiguousSkills.has(normalized) && !technicalContext.test(line)) return false;
     let index = lower.indexOf(normalized);
     while (index !== -1) {
       const before = lower[index - 1] || '';
       const after = lower[index + normalized.length] || '';
-      if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+      const following = lower.slice(index);
+      const preceding = lower.slice(Math.max(0, index - 50), index);
+      const commonUse = (normalized === 'go' && /^go\s+to\b/.test(following)) ||
+        (normalized === 'react' && /^react\s+to\b/.test(following)) ||
+        (normalized === 'excel' && /^excel\s+in\b/.test(following)) ||
+        (normalized === 'r' && /^r\s*&\s*d\b/.test(following)) ||
+        (normalized === 'c' && /^c\+\+/.test(following));
+      const negated = /(?:no experience (?:with|in)|not experienced (?:with|in)|without experience (?:with|in))\s*$/.test(preceding);
+      if (!commonUse && !negated && !/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
       index = lower.indexOf(normalized, index + 1);
     }
     return false;
@@ -38,7 +45,7 @@ function matchResume(job, text) {
     weights: preferred.length ? { required: 80, preferred: 20 } : { required: 100, preferred: 0 },
     required,
     preferred,
-    limitations: 'This estimate checks written skill phrases, with extra context checks for ambiguous names such as Go, R, and C. It does not assess proficiency, experience quality, or semantic equivalents. Not found means not found in the uploaded CV.',
+    limitations: 'This estimate checks written skill phrases and filters some common false matches. It does not assess proficiency, experience quality, or semantic equivalents. Not found means not found in the uploaded CV.',
   };
 }
 

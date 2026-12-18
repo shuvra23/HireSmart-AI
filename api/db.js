@@ -34,6 +34,7 @@ async function initDb() {
       resume_id UUID NOT NULL REFERENCES resumes(id),
       status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied','reviewing','interview','shortlisted','rejected')),
       match_report JSONB NOT NULL,
+      share_resume BOOLEAN NOT NULL DEFAULT false,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (job_id, candidate_id)
     );
@@ -42,6 +43,12 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS applications_job_idx ON applications(job_id);
     ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
     ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('candidate','recruiter','admin'));
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS share_resume BOOLEAN NOT NULL DEFAULT false;
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets(user_id);
   `);
 }
 

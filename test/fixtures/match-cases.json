@@ -1,0 +1,16 @@
+[
+  { "cv": "Skills: Go, PostgreSQL. Built backend APIs in Go.", "skill": "Go", "expected": true },
+  { "cv": "I plan to go to a backend programming course next year.", "skill": "Go", "expected": false },
+  { "cv": "Skills: R, Python, SQL. Statistical analysis in R.", "skill": "R", "expected": true },
+  { "cv": "Led R&D engineering projects for five years.", "skill": "R", "expected": false },
+  { "cv": "Built React interfaces and tested accessibility.", "skill": "React", "expected": true },
+  { "cv": "I react to software engineering feedback quickly.", "skill": "React", "expected": false },
+  { "cv": "Used Excel for financial analysis and reporting.", "skill": "Excel", "expected": true },
+  { "cv": "I excel in data science team communication.", "skill": "Excel", "expected": false },
+  { "cv": "No experience with Python. Developed SQL reports.", "skill": "Python", "expected": false },
+  { "cv": "No experience with Python. Developed SQL reports.", "skill": "SQL", "expected": true },
+  { "cv": "Built JavaScript applications for the web.", "skill": "Java", "expected": false },
+  { "cv": "Programmed firmware in C++.", "skill": "C", "expected": false },
+  { "cv": "Programmed embedded systems in C.", "skill": "C", "expected": true },
+  { "cv": "Used Docker to package Node.js services.", "skill": "Docker", "expected": true }
+]

@@ -140,3 +140,35 @@ body{font:17px/1.55 var(--font)}
 @media(max-width:1050px){.sidebar{width:230px}.main-area{margin-left:230px}}
 @media(max-width:780px){.sidebar{width:68px}.main-area{margin-left:68px}.sidebar .nav-item{width:48px;font-size:0}.sidebar .nav-item .nav-label{display:none}.sidebar .nav-icon{font-size:22px}.sidebar .workspace-label{display:none}}
 @media(max-width:700px){.app-content{padding:28px 18px 40px}.app-content h1{font-size:34px}.app-content .panel{padding:22px}.app-content .form-stack input,.app-content .form-stack textarea,.app-content .form-stack select,.app-content .form-grid input,.app-content .form-grid select{font-size:16px}.auth-card{padding:34px 26px}.auth-card h1{font-size:36px}}
+
+/* Review, consent, and account recovery flows. */
+.auth-link{color:#5843bc;font:700 15px var(--font);text-decoration:none}
+.auth-link:hover{text-decoration:underline}
+.auth-link-button{display:block;border:0;background:none;cursor:pointer;margin:18px auto 0;padding:7px}
+.job-actions,.review-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.job-actions{flex-direction:column;align-items:stretch;min-width:150px}
+.pipeline-filters{display:flex;align-items:end;flex-wrap:wrap;gap:16px;margin:0 0 22px}
+.pipeline-filters label{display:grid;gap:8px;min-width:220px;font-size:15px;font-weight:700;color:#444b5e}
+.pipeline-filters select{font:16px var(--font);min-height:48px;padding:10px 12px;border:1px solid #d5d8e4;border-radius:9px;background:#fff;color:var(--ink)}
+.pipeline-filters>span{font-size:14px;color:#626a7d;padding:0 0 12px}
+.review-actions{margin:18px 0}
+.review-actions a{text-decoration:none}
+.consent-control{display:flex;align-items:flex-start;gap:13px;padding:17px 18px;background:#f6f4ff;border:1px solid #e7e2f8;border-radius:11px;margin:18px 0;cursor:pointer}
+.consent-control input{width:20px;height:20px;min-width:20px;accent-color:#7057d9;margin:3px 0 0}
+.consent-control span{display:grid;gap:3px}
+.consent-control strong{font-size:16px;color:#34364a}
+.consent-control small{font-size:14px;line-height:1.45;color:#626a7d}
+.resume-detail{margin-top:18px;padding:22px;background:#fafbfe;border:1px solid #e0e4ee;border-radius:11px}
+.resume-detail .section-heading{margin-bottom:12px}
+.resume-detail h4{margin:0}
+.resume-detail pre{max-height:430px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#353b4c;margin:0}
+@media(max-width:700px){.job-actions{flex-direction:row}.pipeline-filters label{width:100%}.app-content .job-card{display:block}.consent-control{padding:14px}}
+.report-disclosure{border:1px solid #e2e1ee;border-radius:11px;background:#faf9ff;margin:18px 0}
+.report-disclosure summary{list-style:none;display:flex;align-items:center;gap:13px;padding:14px 18px;cursor:pointer;color:#34374a}
+.report-disclosure summary::-webkit-details-marker{display:none}
+.report-disclosure summary strong{font-size:17px}
+.report-disclosure .summary-hint{margin-left:auto;font-size:14px;color:#5843bc;font-weight:700}
+.report-disclosure[open] .summary-hint{font-size:0}
+.report-disclosure[open] .summary-hint::after{content:'Hide report';font-size:14px}
+.mini-score{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#e9e3ff;color:#5541b5;font-size:15px;font-weight:800}
+.report-disclosure>.report-panel{margin:0 14px 14px;background:#fff}
