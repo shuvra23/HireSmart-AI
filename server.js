@@ -14,9 +14,23 @@ const { matchResume } = require('./api/match');
 const app = express();
 const port = Number(process.env.PORT || 8000);
 const storageDirectory = path.join(__dirname, 'storage');
+const retentionDays = Number(process.env.CV_RETENTION_DAYS || 365);
 const scrypt = promisify(crypto.scrypt);
 const execFileAsync = promisify(execFile);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error('CV_RETENTION_DAYS must be a positive whole number');
+
+async function cleanupExpiredResumes() {
+  const { rows } = await pool.query(`DELETE FROM resumes r WHERE r.created_at < now() - ($1::int * interval '1 day')
+    AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.resume_id=r.id)
+    RETURNING r.stored_name`, [retentionDays]);
+  for (const row of rows) {
+    await fs.unlink(path.join(storageDirectory, row.stored_name)).catch((error) => {
+      if (error.code !== 'ENOENT') console.error('Could not remove expired CV file:', error);
+    });
+  }
+  return rows.length;
+}
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '32kb' }));
@@ -258,8 +272,12 @@ app.use((error, req, res, _next) => {
   res.status(status).json({ error: status === 500 ? 'Server error' : error.message });
 });
 
-if (require.main === module) initDb().then(() => app.listen(port, () => console.log(`HireSmart is running at http://localhost:${port}`))).catch((error) => {
+if (require.main === module) initDb().then(async () => {
+  await cleanupExpiredResumes();
+  app.listen(port, () => console.log(`HireSmart is running at http://localhost:${port}`));
+  setInterval(() => cleanupExpiredResumes().catch(console.error), 24 * 60 * 60 * 1000).unref();
+}).catch((error) => {
   console.error('Database setup failed. Check DATABASE_URL and PostgreSQL.', error.message);
   process.exitCode = 1;
 });
-module.exports = { app };
+module.exports = { app, cleanupExpiredResumes };

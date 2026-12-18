@@ -44,7 +44,7 @@ The matcher looks for skill phrases in extracted CV text. It uses extra context 
 
 ## CV privacy and deletion
 
-Uploaded files are stored in the local `storage/` folder, outside the public website. Extracted text is stored in PostgreSQL. Candidates can delete a CV from **My CVs**. If the CV was used to apply, withdraw those applications first; withdrawal removes them from the recruiter's pipeline. Deleting a CV removes its database record and stored file. Backups, if you make them, need their own retention policy.
+Uploaded files are stored in the local `storage/` folder, outside the public website. Extracted text is stored in PostgreSQL. Candidates can delete a CV from **My CVs**. If the CV was used to apply, withdraw those applications first; withdrawal removes them from the recruiter's pipeline. Deleting a CV removes its database record and stored file. CVs that have not been used in an application are automatically deleted after `CV_RETENTION_DAYS` days (365 by default); cleanup runs at startup and daily. CVs tied to applications remain until those applications are withdrawn. Backups, if you make them, need their own retention policy.
 
 For an optional malware scan, install ClamAV and set `CLAMSCAN_PATH` in `.env` to the full path of `clamscan`. When configured, an upload fails if the scan fails or the scanner is unavailable. Without this setting, uploads still have a 5 MB limit, extension and file signature checks, and PDF/DOCX parsing, but no malware scan.
 
