@@ -101,6 +101,24 @@ function Report({ report }) {
   </section>;
 }
 
+function TextSizeControl() {
+  const steps = ['standard', 'large', 'larger'];
+  const [size, setSize] = useState(() => {
+    const saved = window.localStorage.getItem('hiresmart-text-size');
+    return steps.includes(saved) ? saved : 'large';
+  });
+  useEffect(() => { document.documentElement.dataset.fontSize = size; }, [size]);
+  function changeSize(offset) {
+    const next = steps[Math.max(0, Math.min(steps.length - 1, steps.indexOf(size) + offset))];
+    setSize(next); window.localStorage.setItem('hiresmart-text-size', next);
+  }
+  return <div className="text-size-control" role="group" aria-label="Text size">
+    <span>Text</span>
+    <button type="button" aria-label="Decrease text size" title="Decrease text size" disabled={size === 'standard'} onClick={() => changeSize(-1)}>A−</button>
+    <button type="button" aria-label="Increase text size" title="Increase text size" disabled={size === 'larger'} onClick={() => changeSize(1)}>A+</button>
+  </div>;
+}
+
 function CandidateDashboard({ user, jobs, applications, resumes, selectedResume, setSelectedResume, selectedJob, setSelectedJob, setView }) {
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState('');
@@ -226,7 +244,7 @@ function RecruiterPipeline({ jobs, applications, busy, setBusy, setError, refres
     setNotice(`${application.candidate_name} is in the interview stage. Coordinate a meeting with your team.`);
   }
   return <div className="pipeline-page">
-    <div className="pipeline-header"><div><h2>Candidate Pipeline</h2><p>Manage your candidates efficiently</p></div><button className="button button-dark" onClick={onPostJob}><Plus size={19}/> Post a job</button><button className="pipeline-bell" aria-label="Notifications" onClick={() => setNotice(`${applications.filter(item => item.status === 'applied').length} applications are awaiting review.`)}><Bell size={20}/></button></div>
+    <div className="pipeline-header"><div><h2>Candidate Pipeline</h2><p>Manage your candidates efficiently</p></div><TextSizeControl/><button className="button button-dark" onClick={onPostJob}><Plus size={19}/> Post a job</button><button className="pipeline-bell" aria-label="Notifications" onClick={() => setNotice(`${applications.filter(item => item.status === 'applied').length} applications are awaiting review.`)}><Bell size={20}/></button></div>
     <div className="pipeline-stats">{stageGroups.map(([label, key, Icon], i) => {
       const count = applications.filter(item => item.status === key).length;
       const total = Math.max(1, ...stageGroups.map(([,k]) => applications.filter(item => item.status === k).length));
@@ -257,7 +275,7 @@ function AdminPanel({ user, onLogout }) {
   const items = view === 'users' ? data.users : view === 'jobs' ? data.jobs : data.applications;
   return <div className="app-shell">
     <Sidebar nav={nav} view={view} navigate={setView} user={user} logout={onLogout}/>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Admin</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div></header><div className="page-content app-content admin-content"><section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">Monitor accounts, posted jobs, and applications.</p></div></section>{error && <p className="error banner" role="alert">{error}</p>}
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Admin</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div><TextSizeControl/></header><div className="page-content app-content admin-content"><section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">Monitor accounts, posted jobs, and applications.</p></div></section>{error && <p className="error banner" role="alert">{error}</p>}
       {view === 'overview' ? <><div className="stats-grid">{nav.slice(1).map(([key, label], index) =>
         <StatCard key={key} icon={[UsersRound, BriefcaseBusiness, FileText][index]} label={label}
           count={data.counts[key]} onClick={() => setView(key)}/>
@@ -391,7 +409,7 @@ function App() {
       setReviewId(null);
       setView(key); setError(''); setMessage('');
     }}/>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div><span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : ''}`}>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div>{!(recruiter && view === 'applications') && <TextSizeControl/>}<span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : ''}`}>
       {!(recruiter && view === 'applications') && <section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{view === 'overview' ? `Hello, ${user.name.split(' ')[0]}` : view === 'new-job' && editingJob ? 'Edit job' : nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">{{overview: recruiter ? 'Here’s a look at your hiring activity.' : 'Here’s your job search at a glance.', jobs: recruiter ? 'Manage your listings and decide which roles are open.' : 'Find a role and compare it with your CV.', 'new-job': 'Tell candidates what the role involves and which skills matter.', match: 'See how your experience fits a role before you apply.', improve: 'Refine your wording and save a separate version.', applications: recruiter ? 'Review evidence and update each candidate’s stage.' : 'Track your progress and manage CV access.', profile: 'Manage your uploads and choose a CV to improve.'}[view]}</p></div></section>}
       {error && <p className="error banner" role="alert">{error}</p>}{message && <p className="success banner" role="status">{message}</p>}
       {view === 'improve' && !recruiter && <CvImprovementStudio api={api} send={send} jobs={jobs} resumes={resumes} selectedJob={selectedJob} setSelectedJob={setSelectedJob} selectedResume={selectedResume} setSelectedResume={setSelectedResume} />}
