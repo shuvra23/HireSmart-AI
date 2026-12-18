@@ -565,3 +565,25 @@ html[data-font-size="larger"] .candidate-job-main h3{font-size:31px}
 .admin-live-mark{background:#e3f5ec;color:#176a49}
 .admin-records-panel>.admin-list .admin-row{padding:19px 4px}
 .admin-records-panel>.admin-list .admin-row:hover{background:#f8fbfd}
+.recommendation-date{display:block;margin:10px 0;color:#275d83;font-size:14px;font-weight:700;line-height:1.5}
+.selected-interview-date{display:flex;align-items:flex-start;gap:8px;color:#275d83;font-weight:700;line-height:1.5}
+.interview-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:auto;padding:24px;background:#0c2436a8;backdrop-filter:blur(5px)}
+.interview-modal{width:min(100%,640px);max-height:min(90vh,800px);overflow:auto;padding:28px;border:1px solid #d8e5ed;border-radius:20px;box-shadow:0 24px 80px #102b4133}
+.interview-modal-header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #e3ebf0}
+.interview-modal-header h2{margin:4px 0;color:#17384c;font-size:26px;letter-spacing:-.035em}
+.interview-modal-header p{margin:5px 0 0;color:#567084;font-size:16px}
+.interview-modal .form-stack{gap:17px}
+.interview-modal .form-stack label{color:#294b61;font-size:15px;font-weight:700}
+.interview-modal .form-stack input,.interview-modal .form-stack select{min-height:48px;font-size:16px}
+.interview-modal .hint{margin:-9px 0 0;color:#5e7587;font-size:14px}
+.interview-modal-actions{margin-top:3px}
+.candidate-interview-details{display:grid;gap:13px;margin:18px 0;padding:18px;border:1px solid #bce8d9;border-radius:16px;background:linear-gradient(135deg,#f0fbf7,#f5f8ff)}
+.candidate-interview-heading{display:flex;align-items:center;gap:13px}
+.candidate-interview-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:13px;background:#d7f3e9;color:#087b68}
+.candidate-interview-heading h4{margin:0;color:#153d48;font-size:18px}
+.candidate-interview-heading p{margin:4px 0 0;color:#245b73;font-size:16px;font-weight:700;line-height:1.5}
+.candidate-interview-timezone,.candidate-interviewer,.candidate-interview-note{margin:0;color:#567084;font-size:14px;line-height:1.5}
+.candidate-interviewer{display:flex;gap:8px}.candidate-interviewer strong{color:#294b61}
+.candidate-interview-details .button{justify-self:start;min-height:43px}
+.candidate-interview-details .button svg{margin-left:5px}
+@media(max-width:620px){.interview-modal-backdrop{align-items:end;padding:12px}.interview-modal{max-height:92vh;padding:21px;border-radius:18px}.interview-modal-header h2{font-size:22px}.interview-modal .form-grid{grid-template-columns:1fr}.interview-modal-actions{flex-wrap:wrap}}

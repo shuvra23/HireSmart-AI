@@ -436,9 +436,38 @@ app.delete('/api/applications/:id', requireRole('candidate'), route(async (req, 
   if (!rows[0]) throw fail(404, 'Application not found');
   res.json({ ok: true });
 }));
+app.put('/api/applications/:id/interview', requireRole('recruiter'), route(async (req, res) => {
+  const { scheduledAt, timezone, meetingLink, interviewer } = req.body || {};
+  if (typeof scheduledAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduledAt)) throw fail(400, 'Choose a valid interview date and time');
+  const parsedLocal = new Date(`${scheduledAt}:00.000Z`);
+  if (!Number.isFinite(parsedLocal.getTime()) || parsedLocal.toISOString().slice(0, 16) !== scheduledAt) throw fail(400, 'Choose a valid interview date and time');
+  if (typeof timezone !== 'string' || timezone.length > 80) throw fail(400, 'Choose a valid timezone');
+  try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(); }
+  catch { throw fail(400, 'Choose a valid timezone'); }
+  const cleanLink = typeof meetingLink === 'string' ? meetingLink.trim() : '';
+  if (cleanLink.length > 500) throw fail(400, 'Meeting link must be 500 characters or fewer');
+  if (cleanLink) {
+    let parsedLink;
+    try { parsedLink = new URL(cleanLink); } catch { throw fail(400, 'Enter a valid HTTPS meeting link'); }
+    if (parsedLink.protocol !== 'https:' || parsedLink.username || parsedLink.password) throw fail(400, 'Meeting links must use HTTPS');
+  }
+  const cleanInterviewer = typeof interviewer === 'string' ? interviewer.trim() : '';
+  if (cleanInterviewer.length > 120) throw fail(400, 'Interviewer name must be 120 characters or fewer');
+  const { rows: converted } = await pool.query(`SELECT ($1::timestamp AT TIME ZONE $2) AS interview_at,
+    to_char(($1::timestamp AT TIME ZONE $2) AT TIME ZONE $2,'YYYY-MM-DD"T"HH24:MI') AS local_time`, [scheduledAt, timezone]);
+  if (converted[0].local_time !== scheduledAt) throw fail(400, 'That local time does not exist because of a daylight-saving change. Choose another time.');
+  if (new Date(converted[0].interview_at).getTime() <= Date.now()) throw fail(400, 'Choose an interview time in the future');
+  const { rows } = await pool.query(`UPDATE applications a SET status='interview',interview_at=$2,
+      interview_timezone=$3,interview_link=$4,interview_interviewer=$5
+    FROM jobs j WHERE a.id=$1 AND a.job_id=j.id AND j.recruiter_id=$6 RETURNING a.*`,
+  [req.params.id, converted[0].interview_at, timezone, cleanLink || null, cleanInterviewer || null, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  res.json({ application: rows[0] });
+}));
 app.patch('/api/applications/:id', requireRole('recruiter'), route(async (req, res) => {
-  if (!['reviewing', 'interview', 'shortlisted', 'rejected'].includes(req.body?.status)) throw fail(400, 'Invalid application status');
-  const { rows } = await pool.query(`UPDATE applications a SET status=$1 FROM jobs j
+  if (!['reviewing', 'shortlisted', 'rejected'].includes(req.body?.status)) throw fail(400, 'Use the interview scheduler to set this stage');
+  const { rows } = await pool.query(`UPDATE applications a SET status=$1,interview_at=NULL,interview_timezone=NULL,
+      interview_link=NULL,interview_interviewer=NULL FROM jobs j
     WHERE a.id=$2 AND a.job_id=j.id AND j.recruiter_id=$3 RETURNING a.*`, [req.body.status, req.params.id, req.user.id]);
   if (!rows[0]) throw fail(404, 'Application not found');
   res.json({ application: rows[0] });
