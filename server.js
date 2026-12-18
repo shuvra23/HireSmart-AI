@@ -1,25 +1,265 @@
-const http = require('node:http');
-const fs = require('node:fs');
+const express = require('express');
+const helmet = require('helmet');
+const multer = require('multer');
+const pdfParse = require('pdf-parse');
+const mammoth = require('mammoth');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
 const path = require('node:path');
+const { promisify } = require('node:util');
+const { execFile } = require('node:child_process');
+const { pool, initDb } = require('./api/db');
+const { matchResume } = require('./api/match');
 
-const root = path.join(__dirname, 'web');
-const port = Number(process.env.PORT || 3000);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const app = express();
+const port = Number(process.env.PORT || 8000);
+const storageDirectory = path.join(__dirname, 'storage');
+const scrypt = promisify(crypto.scrypt);
+const execFileAsync = promisify(execFile);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
-http.createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, `http://${request.headers.host}`).pathname);
-  const requested = pathname === '/' ? '/index.html' : pathname;
-  const file = path.resolve(root, `.${requested}`);
-  if (!file.startsWith(`${root}${path.sep}`) && file !== path.join(root, 'index.html')) {
-    response.writeHead(403).end('Forbidden');
-    return;
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(express.json({ limit: '32kb' }));
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && req.get('origin')) {
+    const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`, 'http://localhost:5173', 'http://127.0.0.1:5173', process.env.APP_ORIGIN].filter(Boolean));
+    if (!allowed.has(req.get('origin'))) return res.status(403).json({ error: 'Origin not allowed' });
   }
-  fs.readFile(file, (error, data) => {
-    if (error) {
-      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
-      return;
+  next();
+});
+
+const route = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+const publicUser = ({ id, name, email, role }) => ({ id, name, email, role });
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = await scrypt(password, salt, 64);
+  return `${salt}:${hash.toString('hex')}`;
+}
+async function verifyPassword(password, stored) {
+  const [salt, expected] = stored.split(':');
+  const actual = await scrypt(password, salt, 64);
+  return crypto.timingSafeEqual(actual, Buffer.from(expected, 'hex'));
+}
+function cookie(req) {
+  return (req.headers.cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith('hs_session='))?.slice(11);
+}
+function setSessionCookie(res, token, maxAge) {
+  res.cookie('hs_session', token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge });
+}
+async function createSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await pool.query('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now() + interval \'7 days\')', [hashToken(token), userId]);
+  setSessionCookie(res, token, 7 * 24 * 60 * 60 * 1000);
+}
+async function currentUser(req) {
+  const token = cookie(req);
+  if (!token) return null;
+  const { rows } = await pool.query(`SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`, [hashToken(token)]);
+  return rows[0] || null;
+}
+const requireRole = (role) => async (req, res, next) => {
+  try {
+    req.user = await currentUser(req);
+    if (!req.user) throw fail(401, 'Sign in to continue');
+    if (role && req.user.role !== role) throw fail(403, 'This action is not available to your account');
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'hiresmart-api', version: '0.2.0' }));
+app.post('/api/auth/register', route(async (req, res) => {
+  const { name, email, password, role } = req.body || {};
+  if (typeof name !== 'string' || name.trim().length < 2 || name.length > 100 ||
+      typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 ||
+      typeof password !== 'string' || password.length < 10 || password.length > 128 ||
+      !['candidate', 'recruiter'].includes(role)) throw fail(400, 'Provide a name, valid email, password of at least 10 characters, and account role');
+  const user = { id: crypto.randomUUID(), name: name.trim(), email: email.trim().toLowerCase(), role };
+  try {
+    await pool.query('INSERT INTO users(id,name,email,password_hash,role) VALUES($1,$2,$3,$4,$5)', [user.id, user.name, user.email, await hashPassword(password), role]);
+  } catch (error) {
+    if (error.code === '23505') throw fail(409, 'An account with this email already exists');
+    throw error;
+  }
+  await createSession(res, user.id);
+  res.status(201).json({ user });
+}));
+app.post('/api/auth/login', route(async (req, res) => {
+  const { email, password } = req.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string') throw fail(400, 'Enter your email and password');
+  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email.trim().toLowerCase()]);
+  if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) throw fail(401, 'Invalid email or password');
+  await createSession(res, rows[0].id);
+  res.json({ user: publicUser(rows[0]) });
+}));
+app.post('/api/auth/logout', route(async (req, res) => {
+  const token = cookie(req);
+  if (token) await pool.query('DELETE FROM sessions WHERE token_hash=$1', [hashToken(token)]);
+  setSessionCookie(res, '', 0);
+  res.json({ ok: true });
+}));
+app.get('/api/auth/me', route(async (req, res) => res.json({ user: await currentUser(req) })));
+
+function skills(value, required) {
+  if (!Array.isArray(value) || value.length > 30) throw fail(400, 'Skills must be a list of at most 30 items');
+  const result = [...new Set(value.map((item) => typeof item === 'string' ? item.trim() : '').filter(Boolean))];
+  if ((required && !result.length) || result.some((item) => item.length > 60)) throw fail(400, 'Add at least one valid required skill');
+  return result;
+}
+app.get('/api/jobs', route(async (req, res) => {
+  const user = await currentUser(req);
+  const own = req.query.mine === '1' && user?.role === 'recruiter';
+  const { rows } = own
+    ? await pool.query('SELECT * FROM jobs WHERE recruiter_id=$1 ORDER BY created_at DESC', [user.id])
+    : await pool.query("SELECT * FROM jobs WHERE status='open' ORDER BY created_at DESC");
+  res.json({ jobs: rows });
+}));
+app.get('/api/jobs/:id', route(async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM jobs WHERE id=$1', [req.params.id]);
+  const user = await currentUser(req);
+  if (!rows[0] || (rows[0].status !== 'open' && rows[0].recruiter_id !== user?.id)) throw fail(404, 'Job not found');
+  res.json({ job: rows[0] });
+}));
+app.post('/api/jobs', requireRole('recruiter'), route(async (req, res) => {
+  const { title, company, location, description } = req.body || {};
+  if ([title, company, location, description].some((value) => typeof value !== 'string' || !value.trim()) ||
+      title.length > 160 || company.length > 160 || location.length > 160 || description.length > 10000) throw fail(400, 'Complete the job details');
+  const required = skills(req.body.requiredSkills, true);
+  const preferred = skills(req.body.preferredSkills || [], false);
+  const { rows } = await pool.query(`INSERT INTO jobs(id,recruiter_id,title,company,location,description,required_skills,preferred_skills)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [crypto.randomUUID(), req.user.id, title.trim(), company.trim(), location.trim(), description.trim(), required, preferred]);
+  res.status(201).json({ job: rows[0] });
+}));
+app.patch('/api/jobs/:id', requireRole('recruiter'), route(async (req, res) => {
+  if (!['open', 'closed'].includes(req.body?.status)) throw fail(400, 'Invalid job status');
+  const { rows } = await pool.query('UPDATE jobs SET status=$1 WHERE id=$2 AND recruiter_id=$3 RETURNING *', [req.body.status, req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Job not found');
+  res.json({ job: rows[0] });
+}));
+
+app.post('/api/resumes', requireRole('candidate'), upload.single('resume'), route(async (req, res) => {
+  const file = req.file;
+  if (!file) throw fail(400, 'Choose a PDF or DOCX CV');
+  const extension = path.extname(file.originalname).toLowerCase();
+  const isPdf = extension === '.pdf' && file.buffer.subarray(0, 5).toString() === '%PDF-';
+  const isDocx = extension === '.docx' && file.buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  if (!isPdf && !isDocx) throw fail(400, 'Upload a valid PDF or DOCX file');
+  const id = crypto.randomUUID();
+  const storedName = `${id}${extension}`;
+  await fs.mkdir(storageDirectory, { recursive: true });
+  await fs.writeFile(path.join(storageDirectory, storedName), file.buffer, { flag: 'wx' });
+  try {
+    if (process.env.CLAMSCAN_PATH) {
+      try {
+        await execFileAsync(process.env.CLAMSCAN_PATH, ['--no-summary', path.join(storageDirectory, storedName)], { timeout: 30000 });
+      } catch (error) {
+        if (error.code === 1) throw fail(400, 'CV failed the malware scan');
+        throw fail(503, 'CV scanning is unavailable. Please try again later.');
+      }
     }
-    response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-    response.end(data);
+    let extracted;
+    try {
+      extracted = isPdf ? (await pdfParse(file.buffer)).text : (await mammoth.extractRawText({ buffer: file.buffer })).value;
+    } catch {
+      throw fail(400, 'Could not read the CV');
+    }
+    if (!extracted || extracted.trim().length < 50) throw fail(400, 'The CV has too little readable text. Scanned files are not supported yet.');
+    const { rows } = await pool.query(`INSERT INTO resumes(id,candidate_id,original_name,stored_name,mime_type,extracted_text)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,created_at,extracted_text`, [id, req.user.id, path.basename(file.originalname).slice(0, 255), storedName, isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', extracted.slice(0, 100000)]);
+    res.status(201).json({ resume: rows[0] });
+  } catch (error) {
+    await fs.unlink(path.join(storageDirectory, storedName));
+    throw error;
+  }
+}));
+app.get('/api/resumes', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query(`SELECT r.id,r.original_name,r.created_at,
+    EXISTS(SELECT 1 FROM applications a WHERE a.resume_id=r.id) AS used_in_application
+    FROM resumes r WHERE r.candidate_id=$1 ORDER BY r.created_at DESC`, [req.user.id]);
+  res.json({ resumes: rows });
+}));
+app.delete('/api/resumes/:id', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.params.id);
+  const { rows } = await pool.query('SELECT 1 FROM applications WHERE resume_id=$1 LIMIT 1', [resume.id]);
+  if (rows.length) throw fail(409, 'Withdraw applications using this CV before deleting it');
+  try {
+    await pool.query('DELETE FROM resumes WHERE id=$1 AND candidate_id=$2', [resume.id, req.user.id]);
+  } catch (error) {
+    if (error.code === '23503') throw fail(409, 'Withdraw applications using this CV before deleting it');
+    throw error;
+  }
+  await fs.unlink(path.join(storageDirectory, resume.stored_name)).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
   });
-}).listen(port, '127.0.0.1', () => console.log(`HireSmart is running at http://localhost:${port}`));
+  res.json({ ok: true });
+}));
+async function ownedResume(req, resumeId) {
+  const { rows } = await pool.query('SELECT * FROM resumes WHERE id=$1 AND candidate_id=$2', [resumeId, req.user.id]);
+  if (!rows[0]) throw fail(404, 'CV not found');
+  return rows[0];
+}
+app.post('/api/matches', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.body?.resumeId);
+  const { rows } = await pool.query("SELECT * FROM jobs WHERE id=$1 AND status='open'", [req.body?.jobId]);
+  if (!rows[0]) throw fail(404, 'Job not found');
+  res.json({ report: matchResume(rows[0], resume.extracted_text) });
+}));
+app.post('/api/applications', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.body?.resumeId);
+  const { rows: jobs } = await pool.query("SELECT * FROM jobs WHERE id=$1 AND status='open'", [req.body?.jobId]);
+  if (!jobs[0]) throw fail(404, 'Job not found');
+  const report = matchResume(jobs[0], resume.extracted_text);
+  try {
+    const { rows } = await pool.query(`INSERT INTO applications(id,job_id,candidate_id,resume_id,match_report)
+      VALUES($1,$2,$3,$4,$5) RETURNING *`, [crypto.randomUUID(), jobs[0].id, req.user.id, resume.id, report]);
+    res.status(201).json({ application: rows[0] });
+  } catch (error) {
+    if (error.code === '23505') throw fail(409, 'You have already applied to this job');
+    throw error;
+  }
+}));
+app.get('/api/applications', requireRole(), route(async (req, res) => {
+  const { rows } = req.user.role === 'candidate'
+    ? await pool.query(`SELECT a.*,j.title,j.company,u.name AS candidate_name,r.original_name AS resume_name
+        FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id JOIN resumes r ON r.id=a.resume_id
+        WHERE a.candidate_id=$1 ORDER BY a.created_at DESC`, [req.user.id])
+    : await pool.query(`SELECT a.*,j.title,j.company,u.name AS candidate_name,r.original_name AS resume_name
+        FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id JOIN resumes r ON r.id=a.resume_id
+        WHERE j.recruiter_id=$1 ORDER BY a.created_at DESC`, [req.user.id]);
+  res.json({ applications: rows });
+}));
+app.delete('/api/applications/:id', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query('DELETE FROM applications WHERE id=$1 AND candidate_id=$2 RETURNING id', [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  res.json({ ok: true });
+}));
+app.patch('/api/applications/:id', requireRole('recruiter'), route(async (req, res) => {
+  if (!['reviewing', 'interview', 'shortlisted', 'rejected'].includes(req.body?.status)) throw fail(400, 'Invalid application status');
+  const { rows } = await pool.query(`UPDATE applications a SET status=$1 FROM jobs j
+    WHERE a.id=$2 AND a.job_id=j.id AND j.recruiter_id=$3 RETURNING a.*`, [req.body.status, req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  res.json({ application: rows[0] });
+}));
+
+const buildDirectory = path.join(__dirname, 'dist');
+app.use(express.static(buildDirectory));
+app.get('/{*path}', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  res.sendFile(path.join(buildDirectory, 'index.html'), (error) => { if (error) next(error); });
+});
+app.use((error, req, res, _next) => {
+  if (error instanceof multer.MulterError) return res.status(400).json({ error: error.code === 'LIMIT_FILE_SIZE' ? 'CV must be 5 MB or smaller' : error.message });
+  const status = error.status || (error.code === '22P02' ? 400 : 500);
+  if (status === 500) console.error(error);
+  res.status(status).json({ error: status === 500 ? 'Server error' : error.message });
+});
+
+if (require.main === module) initDb().then(() => app.listen(port, () => console.log(`HireSmart is running at http://localhost:${port}`))).catch((error) => {
+  console.error('Database setup failed. Check DATABASE_URL and PostgreSQL.', error.message);
+  process.exitCode = 1;
+});
+module.exports = { app };

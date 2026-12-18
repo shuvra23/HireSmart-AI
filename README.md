@@ -1,44 +1,73 @@
 # HireSmart AI
 
-HireSmart is an explainable CV intelligence and recruitment management platform. The project proposal defines separate candidate and recruiter journeys, evidence-linked job matching, candidate-approved CV suggestions, and human-controlled hiring decisions.
+HireSmart lets candidates upload a CV, compare its written skills with open jobs, and apply. Recruiters can post jobs and review applications. Match scores are simple evidence estimates, not hiring decisions.
 
-## First product slice
+## What you need
 
-This repository starts with a responsive candidate dashboard and a minimal API foundation. The dashboard demonstrates profile strength, recommended roles, application activity, and a match summary. Its sample roles, counts, and scores are illustrative UI data; they are not generated from a real CV or matching model. Navigation outside the overview currently marks the next product slices.
+- Node.js 20.19+ or 22.12+ and npm
+- PostgreSQL 16 or newer, running on your computer
 
-The backend starts with a FastAPI health endpoint. Authentication, PostgreSQL/pgvector, CV parsing, skill extraction, and evidence-based scoring are planned follow-on work. Match scores should remain job-relevance estimates and must never automatically reject a candidate.
+## Start locally
 
-## Run the dashboard
+1. Clone this repository and open its folder in a terminal.
+2. Create an empty PostgreSQL database named `hiresmart`. For a local PostgreSQL installation, run:
 
-Requires Node.js 18 or newer. No npm dependencies are needed for the static prototype.
+   ```bash
+   createdb hiresmart
+   ```
+
+3. Copy the sample settings and change `DATABASE_URL` if your PostgreSQL username, password, host, or port differs:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. Install packages and start both servers:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+5. Open [http://localhost:5173](http://localhost:5173). Register a candidate account to upload a CV. Register a separate recruiter account to post a job. You can use two browser windows to try the full flow.
+
+The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/health). Database tables are created automatically when the API starts. Stop the servers with `Ctrl+C`.
+
+## Try the workflow
+
+1. As a recruiter, post a job with required and preferred skills.
+2. As a candidate, upload a readable PDF or DOCX CV (up to 5 MB).
+3. Choose the job and CV in **CV match studio** to inspect the evidence report, then apply.
+4. As a recruiter, open **Candidate pipeline** to review the application and update its stage.
+
+The matcher looks for skill phrases in extracted CV text. It uses extra context checks for ambiguous names such as Go, R, and C, but it can still miss relevant experience or find incidental mentions. Review the source lines and the whole application before making a decision. Scanned image PDFs need OCR and are not supported yet.
+
+## CV privacy and deletion
+
+Uploaded files are stored in the local `storage/` folder, outside the public website. Extracted text is stored in PostgreSQL. Candidates can delete a CV from **My CVs**. If the CV was used to apply, withdraw those applications first; withdrawal removes them from the recruiter's pipeline. Deleting a CV removes its database record and stored file. Backups, if you make them, need their own retention policy.
+
+For an optional malware scan, install ClamAV and set `CLAMSCAN_PATH` in `.env` to the full path of `clamscan`. When configured, an upload fails if the scan fails or the scanner is unavailable. Without this setting, uploads still have a 5 MB limit, extension and file signature checks, and PDF/DOCX parsing, but no malware scan.
+
+## Checks and production build
 
 ```bash
+npm test
+npm run build
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use another local port.
+`npm start` serves the built app and API at [http://localhost:8000](http://localhost:8000). Set `PORT` to change the API port. During development, also update the proxy target in `web/vite.config.js` if you change the port.
 
-## Run the API
+## Project layout
 
-Requires Python 3.10 or newer.
+| Path | Purpose |
+| --- | --- |
+| `web/src/` | React app |
+| `web/styles.css` | App styles |
+| `server.js` | Express API and production hosting |
+| `api/db.js` | PostgreSQL tables and connection |
+| `api/match.js` | Explainable skill matching |
+| `test/` | Matcher tests |
+| `storage/` | Private uploaded CVs; ignored by Git |
 
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-The health route is `GET http://localhost:8000/api/health`; interactive docs are at `http://localhost:8000/docs`.
-
-## Structure
-
-```text
-web/                 Candidate dashboard prototype
-backend/app/         FastAPI application and future API/service modules
-HireSmart_AI_Short_Project_Proposal.pdf
-server.js            Dependency-free local static server
-```
-
-The proposal's target architecture is Next.js + TypeScript, FastAPI, PostgreSQL + pgvector, and Python NLP services. This first commit keeps the UI dependency-free so it can run immediately, while the product flow and API boundary are being established.
+The [project proposal](HireSmart_AI_Short_Project_Proposal.pdf) describes a broader future product. This implementation uses React, Express, and PostgreSQL. It does not use an AI model or pgvector yet.

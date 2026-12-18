@@ -1,0 +1,46 @@
+require('dotenv').config();
+const { Pool } = require('pg');
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgres://localhost:5432/hiresmart' });
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id UUID PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('candidate','recruiter')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS jobs (
+      id UUID PRIMARY KEY, recruiter_id UUID NOT NULL REFERENCES users(id),
+      title TEXT NOT NULL, company TEXT NOT NULL, location TEXT NOT NULL,
+      description TEXT NOT NULL, required_skills TEXT[] NOT NULL,
+      preferred_skills TEXT[] NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS resumes (
+      id UUID PRIMARY KEY, candidate_id UUID NOT NULL REFERENCES users(id),
+      original_name TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE,
+      mime_type TEXT NOT NULL, extracted_text TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS applications (
+      id UUID PRIMARY KEY, job_id UUID NOT NULL REFERENCES jobs(id),
+      candidate_id UUID NOT NULL REFERENCES users(id),
+      resume_id UUID NOT NULL REFERENCES resumes(id),
+      status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied','reviewing','interview','shortlisted','rejected')),
+      match_report JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (job_id, candidate_id)
+    );
+    CREATE INDEX IF NOT EXISTS jobs_status_created_idx ON jobs(status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS applications_candidate_idx ON applications(candidate_id);
+    CREATE INDEX IF NOT EXISTS applications_job_idx ON applications(job_id);
+  `);
+}
+
+module.exports = { pool, initDb };
