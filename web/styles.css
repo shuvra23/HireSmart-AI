@@ -543,3 +543,25 @@ html[data-font-size="larger"] .candidate-job-main h3{font-size:31px}
 .admin-list{margin-top:3px}.admin-row{padding:17px 0;border-color:#e5ebef}.admin-row strong{color:#203f57;font-size:16px}.admin-row p{margin-top:4px;color:#5b7184;font-size:14px}.admin-row-meta .status-pill{font-size:14px}
 @media(max-width:1000px){.admin-overview-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.page-content.admin-content{width:94%;margin:20px auto}.admin-overview-grid>.panel,.admin-records-panel{padding:16px}.admin-panel-heading{align-items:flex-start}.admin-panel-heading h2{font-size:21px}.admin-panel-heading p{font-size:13px}.admin-panel-heading .text-link{font-size:13px}.admin-user-row{grid-template-columns:38px minmax(0,1fr) auto;gap:9px}.admin-user-avatar{width:36px;height:36px}.admin-user-date{display:none}.admin-user-copy strong{font-size:14px}.admin-user-copy small{font-size:12px}.admin-user-row .status-pill{font-size:12px;padding:5px 8px}.admin-activity-row{grid-template-columns:36px minmax(0,1fr) auto;gap:9px}.admin-activity-icon{width:34px;height:34px}.admin-activity-arrow{display:none}.admin-activity-meta small{font-size:11px}.admin-activity-meta .status-pill{font-size:11px}.admin-records-header{align-items:stretch;flex-direction:column}.admin-search{width:100%;max-width:none}.admin-row{align-items:flex-start}.admin-row-meta{align-items:flex-end;flex-direction:column}.admin-row p{overflow-wrap:anywhere}}
+.admin-eyebrow{display:block;margin-bottom:5px;color:#285e98;font-size:13px;font-weight:800;letter-spacing:.13em}
+.admin-content .greeting-row h1{color:#173c5d;letter-spacing:-.05em}
+.admin-content .greeting-row p{color:#41617a}
+.admin-content .greeting-row.scenic{background-image:linear-gradient(90deg,#dff5ee 43%,#dff5eeaa 64%,transparent 87%),url('./src/trail.svg');border:1px solid #cde9df}
+.admin-content .stat-card{overflow:hidden;border-top:4px solid #3477ba;background:linear-gradient(145deg,#fff,#f8fbff);transition:transform .16s,box-shadow .16s,border-color .16s}
+.admin-content .stat-card:nth-child(2){border-top-color:#7858ce;background:linear-gradient(145deg,#fff,#fbf9ff)}
+.admin-content .stat-card:nth-child(3){border-top-color:#dc8a45;background:linear-gradient(145deg,#fff,#fffcf6)}
+.admin-content .stat-card:hover{transform:translateY(-2px);box-shadow:0 9px 22px #294f6b15}
+.admin-content .stat-label{color:#386183;font-size:15px}
+.admin-content .stat-main strong{color:#245d91}
+.admin-content .stat-card:nth-child(2) .stat-main strong{color:#694ab8}
+.admin-content .stat-card:nth-child(3) .stat-main strong{color:#a85e24}
+.admin-overview-grid>.panel{border-top:3px solid #d6e6f1}
+.admin-overview-grid>.admin-activity-panel{border-top-color:#dcd5f4}
+.admin-panel-heading h2,.admin-records-header h2{font-family:var(--title);font-weight:800;letter-spacing:-.045em}
+.admin-user-copy strong{color:#214963}
+.admin-activity-copy strong{color:#214e73}
+.admin-activity-row:hover{background:linear-gradient(90deg,#f8fbff,transparent);border-radius:8px}
+.admin-activity-row:hover .admin-activity-arrow{color:#3476b6}
+.admin-live-mark{background:#e3f5ec;color:#176a49}
+.admin-records-panel>.admin-list .admin-row{padding:19px 4px}
+.admin-records-panel>.admin-list .admin-row:hover{background:#f8fbfd}
