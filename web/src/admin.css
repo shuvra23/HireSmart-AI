@@ -97,3 +97,42 @@ button.ad-record:hover strong {color:var(--tone)}
 .ad-body .ad-pages button:disabled {color:var(--slate);opacity:.6;cursor:default;text-decoration:none}
 .ad-metric {grid-template-rows:auto auto 1fr;align-content:start}
 @media(max-width:720px) {.ad-metric {grid-template-rows:auto}}
+
+.ad-table {
+  width:100%;
+  margin-bottom:12px;
+  border-spacing:0;
+  text-align:left;
+  font-size:.89rem;
+  line-height:1.45;
+  font-variant-numeric:tabular-nums;
+}
+.ad-table :is(th,td) {padding:16px clamp(7px,.8vw,16px);vertical-align:middle}
+.ad-table th {background:#edf5f3;color:#355650;font-size:.82rem;font-weight:750}
+.ad-table th:first-child {border-radius:10px 0 0 10px}
+.ad-table th:last-child {border-radius:0 10px 10px 0}
+.ad-table td {color:#415567;border-bottom:1px solid var(--rule)}
+.ad-table td:first-child {color:var(--pine);font-weight:750}
+.ad-table tr:last-child td {border-bottom:none}
+.ad-table tbody tr:hover {background:#f7faf9}
+.ad-table .ad-badge {display:inline-block}
+.ad-title {text-align:left;color:var(--accent);overflow-wrap:anywhere}
+.ad-title:hover {text-decoration:underline}
+.ad-applicants {
+  display:inline-flex;align-items:center;gap:8px;
+  padding:6px 10px;color:#006856;background:#e3f6ef;
+  border-radius:10px;font-size:.84rem;
+}
+.ad-applicants b {padding:2px 7px;background:white;border-radius:6px;color:var(--pine)}
+.ad-applicants:hover {color:white;background:var(--accent)}
+@container (max-width: 48rem) {
+  .ad-table,.ad-table tbody {display:block}
+  .ad-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .ad-table tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0;border-top:1px solid var(--rule)}
+  .ad-table td {display:grid;align-content:start;justify-items:start;gap:4px;border:0;padding:0}
+  .ad-table td::before {content:attr(data-label);font-size:.76rem;font-weight:650;color:var(--slate)}
+  .ad-table td:first-child {grid-column:1/-1;font-size:1rem}
+}
+@container (max-width: 21rem) {
+  .ad-table tr {grid-template-columns:1fr}
+}

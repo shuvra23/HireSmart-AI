@@ -25,6 +25,35 @@ function Metric({ kind, label, data, navigate }) {
   </button>;
 }
 
+const columns = {
+  jobs: [['Job title','title'], ['Company','company'], ['Recruiter','recruiter_name'],
+    ['Location','location'], ['Posted','created_at'], ['Status','status'], ['Applications','application_count']],
+  applications: [['Applicant','candidate_name'], ['Email','candidate_email'], ['Job title','title'],
+    ['Company','company'], ['Stage','status'], ['Applied','created_at']],
+  users: [['Name','name'], ['Email','email'], ['Role','role'], ['Joined','created_at']],
+};
+
+function AdminTable({ kind, rows, showApplicants }) {
+  const fields = columns[kind];
+  function cell(item, key) {
+    if (key === 'created_at') return <time dateTime={item.created_at}>{date(item.created_at)}</time>;
+    if (key === 'status' || key === 'role') return <span className="ad-badge" data-state={item[key]}>{item[key]}</span>;
+    if (key === 'application_count') return <button className="ad-applicants"
+      aria-label={`View ${item.application_count} applications for ${item.title} at ${item.company}`}
+      onClick={() => showApplicants(item)}>
+      <b>{item.application_count}</b> View <ArrowRight size={16}/>
+    </button>;
+    if (kind === 'jobs' && key === 'title') return <button className="ad-title" onClick={() => showApplicants(item)}>{item.title}</button>;
+    return item[key] || '—';
+  }
+  return <table className="ad-table" aria-label={kind === 'jobs' ? 'Applications by job' : kind}>
+    <thead><tr>{fields.map(([label,key]) => <th scope="col" key={key}>{label}</th>)}</tr></thead>
+    <tbody>{rows.map(item => <tr key={item.id}>
+      {fields.map(([label,key]) => <td key={key} data-label={label}>{cell(item,key)}</td>)}
+    </tr>)}</tbody>
+  </table>;
+}
+
 function Record({ kind, item, open, activity }) {
   const Icon = icons[kind];
   const state = item.role || item.status;
@@ -126,7 +155,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
           <div className="ad-metrics">{nav.slice(1).map(([kind,label]) => <Metric key={kind} {...{kind,label,data,navigate}}/>)}</div>
           <section>
             <header><h2>Applications by job</h2><button onClick={() => navigate('jobs')}>All job posts <ArrowRight size={17}/></button></header>
-            {data.jobs.map(item => <Record key={item.id} kind="jobs" item={item} open={() => showApplicants(item)}/>)}
+            {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants}/>}
             {!data.jobs.length && <p>No jobs posted yet.</p>}
           </section>
           <div className="ad-columns">
@@ -154,7 +183,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
           </header>
           {directoryError && <p role="alert">{directoryError}</p>}
           {pending && !directoryError && <p>Loading {view}…</p>}
-          {matches.map(item => <Record key={item.id} kind={view} item={item} open={view === 'jobs' ? () => showApplicants(item) : undefined}/>)}
+          {matches.length > 0 && <AdminTable kind={view} rows={matches} showApplicants={showApplicants}/>}
           {!pending && !matches.length && <p>{query || filter ? 'No matching records.' : 'No '+view+' yet.'}</p>}
           {(query || filter) && <button className="ad-clear" onClick={() => navigate(view,'',job)}>Clear filters</button>}
           {directory && total > 20 && <header className="ad-pages">
