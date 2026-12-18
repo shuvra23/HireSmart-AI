@@ -100,14 +100,15 @@ input::file-selector-button{border:none;border-radius:8px;background:var(--mint)
 .profile-button small{display:block;font-weight:500}
 .profile-button svg{margin-left:auto}
 .avatar,.mini-score{display:grid;place-items:center;background:var(--mint);color:var(--deep);width:44px;height:44px;border-radius:50%;flex:none;font-weight:800}
-.main-area{margin-left:264px}
+.main-area{min-width:0;margin-left:264px}
 .topbar,.application-top,.section-heading,.admin-row,.report-score,.improve-suggestion{display:flex;align-items:center;justify-content:space-between;gap:18px}
-.topbar{min-height:76px;background:white;border-bottom:1px solid var(--line);padding:12px 4%}
+.topbar{width:100%;min-width:0;min-height:76px;background:white;border-bottom:1px solid var(--line);padding:12px clamp(24px,4vw,68px) 12px 4%;gap:16px}
 .breadcrumb{display:flex;gap:14px;color:var(--muted);font-size:16px}
 .breadcrumb strong{color:var(--ink)}
 .breadcrumb b{color:#8da3a6}
 .page-content{display:grid;gap:24px;width:92%;max-width:1190px;margin:38px auto}
 .page-content.pipeline-content{width:96%;max-width:1720px}
+.page-content.candidate-content{width:96%;max-width:1500px}
 .greeting-row p,.form-intro p,.section-heading p{margin-top:8px}
 .scenic{background:linear-gradient(90deg,#def5ec 45%,transparent 77%),url('./src/trail.svg') right 42%/56% auto no-repeat,#def5ec;border-radius:22px;padding:40px 43% 40px 34px}
 .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
