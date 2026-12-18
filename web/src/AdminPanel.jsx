@@ -38,12 +38,19 @@ function AdminTable({ kind, rows, showApplicants }) {
   function cell(item, key) {
     if (key === 'created_at') return <time dateTime={item.created_at}>{date(item.created_at)}</time>;
     if (key === 'status' || key === 'role') return <span className="ad-badge" data-state={item[key]}>{item[key]}</span>;
-    if (key === 'application_count') return <button className="ad-applicants"
-      aria-label={`View ${item.application_count} applications for ${item.title} at ${item.company}`}
-      onClick={() => showApplicants(item)}>
-      <b>{item.application_count}</b> View <ArrowRight size={16}/>
-    </button>;
-    if (kind === 'jobs' && key === 'title') return <button className="ad-title" onClick={() => showApplicants(item)}>{item.title}</button>;
+    if (key === 'application_count') {
+      const count = item.application_count;
+      if (!count) return <span className="ad-no-applicants"><UsersRound size={18} aria-hidden="true"/>No applicants</span>;
+      const label = count.toLocaleString() + (count === 1 ? ' applicant' : ' applicants');
+      return <button className="ad-applicants"
+        aria-label={`View ${label} for ${item.title} at ${item.company}`}
+        onClick={() => showApplicants(item)}>
+        <UsersRound size={18} aria-hidden="true"/>{label}<ChevronRight size={17} aria-hidden="true"/>
+      </button>;
+    }
+    if (kind === 'jobs' && key === 'title' && item.application_count > 0) {
+      return <button className="ad-title" onClick={() => showApplicants(item)}>{item.title}</button>;
+    }
     return item[key] || '—';
   }
   return <table className="ad-table" aria-label={kind === 'jobs' ? 'Applications by job' : kind}>
