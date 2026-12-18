@@ -188,7 +188,7 @@ app.post('/api/auth/reset-password', route(async (req, res) => {
 }));
 
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
-  const [users, jobs, applications, counts] = await Promise.all([
+  const [users, jobs, applications, counts, daily] = await Promise.all([
     pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
     pool.query(`SELECT j.id,j.title,j.company,j.location,j.status,j.created_at,u.name AS recruiter_name
       FROM jobs j JOIN users u ON u.id=j.recruiter_id ORDER BY j.created_at DESC LIMIT 100`),
@@ -197,8 +197,20 @@ app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => 
       ORDER BY a.created_at DESC LIMIT 100`),
     pool.query(`SELECT (SELECT count(*) FROM users WHERE role <> 'admin')::int AS users,
       (SELECT count(*) FROM jobs)::int AS jobs, (SELECT count(*) FROM applications)::int AS applications`),
+    pool.query(`WITH days AS (
+      SELECT (now() AT TIME ZONE 'UTC')::date - offset_days AS day
+      FROM generate_series(0, 6) AS offset_days
+    ), bounds AS (
+      SELECT day, day::timestamp AT TIME ZONE 'UTC' AS start_at,
+        (day + 1)::timestamp AT TIME ZONE 'UTC' AS end_at FROM days
+    )
+    SELECT to_char(day, 'Mon DD') AS label,
+      (SELECT count(*)::int FROM users WHERE role <> 'admin' AND created_at >= start_at AND created_at < end_at) AS users,
+      (SELECT count(*)::int FROM jobs WHERE created_at >= start_at AND created_at < end_at) AS jobs,
+      (SELECT count(*)::int FROM applications WHERE created_at >= start_at AND created_at < end_at) AS applications
+    FROM bounds ORDER BY day`),
   ]);
-  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0] });
+  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows });
 }));
 
 function skills(value, required) {
