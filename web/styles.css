@@ -233,3 +233,11 @@ pre,.improve-columns .improve-draft{white-space:pre-wrap;overflow-wrap:anywhere;
   .skill-entry button{padding:10px;gap:3px;font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Dashboard shortcuts */
+.stat-card,.dashboard-row{width:100%;text-align:left}
+.stat-main,.stat-label{display:block}
+.dashboard-row>span.text-link{margin-right:0}
+.stat-card:hover,.stat-card:focus-visible{border-color:var(--green);box-shadow:0 5px 15px #006a5f18}
+.dashboard-row:hover,.dashboard-row:focus-visible{background:var(--wash);color:var(--deep)}
+@media(max-width:720px){.stat-label{display:flex}}

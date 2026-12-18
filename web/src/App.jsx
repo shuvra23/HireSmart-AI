@@ -101,6 +101,13 @@ function Report({ report }) {
   </section>;
 }
 
+function StatCard({ icon: Icon, label, count, onClick }) {
+  return <button type="button" className="stat-card" onClick={onClick}>
+    <span className="stat-label"><Icon aria-hidden="true"/>{label}</span>
+    <span className="stat-main"><strong>{count}</strong></span>
+  </button>;
+}
+
 function AdminPanel({ user, onLogout }) {
   const [view, setView] = useState('overview');
   const [data, setData] = useState({ users: [], jobs: [], applications: [], counts: { users: 0, jobs: 0, applications: 0 } });
@@ -111,7 +118,10 @@ function AdminPanel({ user, onLogout }) {
   return <div className="app-shell">
     <Sidebar nav={nav} view={view} navigate={setView} user={user} logout={onLogout}/>
     <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Admin</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div></header><div className="page-content app-content admin-content"><section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">Monitor accounts, posted jobs, and applications.</p></div></section>{error && <p className="error banner" role="alert">{error}</p>}
-      {view === 'overview' ? <><div className="stats-grid">{[['Users', data.counts.users], ['Jobs', data.counts.jobs], ['Applications', data.counts.applications]].map(([label, count], index) => <article className="stat-card" key={label}><div className="stat-label">{React.createElement([UsersRound, BriefcaseBusiness, FileText][index])}{label}</div><div className="stat-main"><strong>{count}</strong></div></article>)}</div><section className="panel"><h3>New users</h3>{data.users.slice(0,5).map(item => <div className="list-row" key={item.id}><span>{item.name}</span><small>{fmtDate(item.created_at)}</small><span className="status-pill">{item.role}</span></div>)}
+      {view === 'overview' ? <><div className="stats-grid">{nav.slice(1).map(([key, label], index) =>
+        <StatCard key={key} icon={[UsersRound, BriefcaseBusiness, FileText][index]} label={label}
+          count={data.counts[key]} onClick={() => setView(key)}/>
+      )}</div><section className="panel"><h3>New users</h3>{data.users.slice(0,5).map(item => <div className="list-row" key={item.id}><span>{item.name}</span><small>{fmtDate(item.created_at)}</small><span className="status-pill">{item.role}</span></div>)}
       {!data.users.length && <p>New accounts will appear here.</p>}
       <button className="text-link" onClick={() => setView('users')}>View users →</button></section></> : <section className="panel"><h3>{nav.find(([key]) => key === view)?.[1]}</h3>{items.length ? <div className="admin-list">{items.map((item) => <article className="admin-row" key={item.id}><div><strong>{view === 'users' ? item.name : item.title}</strong><p>{view === 'users' ? item.email : view === 'jobs' ? `${item.company} · ${item.recruiter_name}` : `${item.company} · ${item.candidate_name}`}</p></div><div className="admin-row-meta"><span className="status-pill">{view === 'users' ? item.role : item.status}</span><small>{fmtDate(item.created_at)}</small></div></article>)}</div> : <p className="muted">No {view} yet.</p>}</section>}
     </div></main>
@@ -136,6 +146,14 @@ function App() {
   const [preferredSkills, setPreferredSkills] = useState([]);
   const [editingJob, setEditingJob] = useState(null);
   const [pipelineStatus, setPipelineStatus] = useState('all');
+  const [reviewId, setReviewId] = useState(null);
+  useEffect(() => {
+    if (reviewId && view === 'applications') {
+      const summary = document.getElementById('review-' + reviewId);
+      summary?.focus();
+      summary?.scrollIntoView({ block: 'center' });
+    }
+  }, [reviewId, view]);
   const [pipelineJob, setPipelineJob] = useState('all');
   const [applicationDetail, setApplicationDetail] = useState(null);
   const [shareResume, setShareResume] = useState(false);
@@ -209,31 +227,55 @@ function App() {
   const recruiter = user.role === 'recruiter';
   const nav = recruiter ? [['overview', 'Dashboard'], ['jobs', 'My jobs'], ['new-job', 'Post a job'], ['applications', 'Candidate pipeline']] : [['overview', 'Overview'], ['jobs', 'Explore jobs'], ['match', 'CV match studio'], ['improve', 'Improve my CV'], ['applications', 'Applications'], ['profile', 'My CVs']];
   const filteredJobs = jobs.filter((job) => `${job.title} ${job.company} ${job.location}`.toLowerCase().includes(search.toLowerCase()));
+  function openPipeline(stage = 'all', applicationId = null) {
+    setPipelineJob('all');
+    setPipelineStatus(stage);
+    setReviewId(applicationId);
+    setApplicationDetail(null);
+    setView('applications');
+  }
+  function openJobs() {
+    setSearch('');
+    setView('jobs');
+  }
+  function openRecent(item) {
+    if (recruiter) return openPipeline('all', item.id);
+    setSelectedJob(item.id);
+    setReport(null);
+    setView('match');
+  }
   const filteredApplications = applications.filter((item) => (!recruiter || pipelineStatus === 'all' || item.status === pipelineStatus) && (!recruiter || pipelineJob === 'all' || item.job_id === pipelineJob));
   return <div className="app-shell">
     <Sidebar nav={nav} view={view} user={user} logout={logout} navigate={(key) => {
       if (key === 'new-job') { setEditingJob(null); setRequiredSkills([]); setPreferredSkills([]); }
+      setReviewId(null);
       setView(key); setError(''); setMessage('');
     }}/>
     <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div><span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div className="page-content app-content">
       <section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{view === 'overview' ? `Hello, ${user.name.split(' ')[0]}` : view === 'new-job' && editingJob ? 'Edit job' : nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">{{overview: recruiter ? 'Here’s a look at your hiring activity.' : 'Here’s your job search at a glance.', jobs: recruiter ? 'Manage your listings and decide which roles are open.' : 'Find a role and compare it with your CV.', 'new-job': 'Tell candidates what the role involves and which skills matter.', match: 'See how your experience fits a role before you apply.', improve: 'Refine your wording and save a separate version.', applications: recruiter ? 'Review evidence and update each candidate’s stage.' : 'Track your progress and manage CV access.', profile: 'Manage your uploads and choose a CV to improve.'}[view]}</p></div></section>
       {error && <p className="error banner" role="alert">{error}</p>}{message && <p className="success banner" role="status">{message}</p>}
       {view === 'improve' && !recruiter && <CvImprovementStudio api={api} send={send} jobs={jobs} resumes={resumes} selectedJob={selectedJob} setSelectedJob={setSelectedJob} selectedResume={selectedResume} setSelectedResume={setSelectedResume} />}
-      {view === 'overview' && <><div className="stats-grid"><article className="stat-card"><div className="stat-label"><BriefcaseBusiness/>{recruiter ? 'JOBS POSTED' : 'OPEN JOBS'}</div><div className="stat-main"><strong>{jobs.length}</strong></div></article><article className="stat-card"><div className="stat-label"><UsersRound/>{recruiter ? 'APPLICATIONS RECEIVED' : 'MY APPLICATIONS'}</div><div className="stat-main"><strong>{applications.length}</strong></div></article><article className="stat-card"><div className="stat-label"><FileText/>{recruiter ? 'AWAITING REVIEW' : 'CVS UPLOADED'}</div><div className="stat-main"><strong>{recruiter ? applications.filter((item) => item.status === 'applied').length : resumes.length}</strong></div></article></div><section className="panel">
+      {view === 'overview' && <><div className="stats-grid">
+        <StatCard icon={BriefcaseBusiness} label={recruiter ? 'Jobs posted' : 'Open jobs'} count={jobs.length} onClick={openJobs}/>
+        <StatCard icon={UsersRound} label={recruiter ? 'Applications received' : 'My applications'} count={applications.length} onClick={() => openPipeline()}/>
+        {recruiter
+          ? <StatCard icon={FileText} label="Awaiting review" count={applications.filter(item => item.status === 'applied').length} onClick={() => openPipeline('applied')}/>
+          : <StatCard icon={FileText} label="CVs uploaded" count={resumes.length} onClick={() => setView('profile')}/>}
+      </div><section className="panel">
         <h3>{recruiter ? 'Recent applications' : 'Latest openings'}</h3>
         {(recruiter ? applications : jobs).slice(0,3).map(item =>
-          <div className="list-row" key={item.id}>
+          <button className="list-row dashboard-row" key={item.id} onClick={() => openRecent(item)}>
             <span>{item.title}<small className="row-subtitle">{recruiter ? item.candidate_name : item.company}</small></span>
-            {recruiter ? <span className="status-pill" data-stage={item.status}>{item.status}</span> :
-              <button className="text-link" onClick={() => { setSelectedJob(item.id); setReport(null); setView('match'); }}>Analyze match →</button>}
-          </div>)}
+            {recruiter && <span className="status-pill" data-stage={item.status}>{item.status}</span>}
+            <span className="text-link">{recruiter ? 'Review application' : 'Analyze match'} <ArrowRight size={18}/></span>
+          </button>)}
         {!(recruiter ? applications : jobs).length && <p>{recruiter ? 'New applications will appear here as candidates apply.' : 'New jobs will appear here as recruiters publish them.'}</p>}
         <div className="action-row">
           {recruiter ? <>
-            <button className="button button-dark" onClick={() => setView('applications')}>Candidate pipeline</button>
+            <button className="button button-dark" onClick={() => openPipeline()}>Candidate pipeline</button>
             <button className="button button-outline" onClick={() => { setEditingJob(null); setRequiredSkills([]); setPreferredSkills([]); setView('new-job'); }}><Plus size={20}/> Post a job</button>
           </> : <>
-            <button className="button button-dark" onClick={() => setView('jobs')}>Explore jobs</button>
+            <button className="button button-dark" onClick={openJobs}>Explore jobs</button>
             <button className="button button-outline" onClick={() => setView(resumes.length ? 'improve' : 'profile')}>{resumes.length ? 'Improve my CV' : 'Upload my CV'}</button>
           </>}
         </div>
@@ -247,7 +289,7 @@ function App() {
         {recruiter && <div className="pipeline-filters"><label>Job<select value={pipelineJob} onChange={(event) => setPipelineJob(event.target.value)}><option value="all">All jobs</option>{jobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}</select></label><label>Stage<select value={pipelineStatus} onChange={(event) => setPipelineStatus(event.target.value)}><option value="all">All stages</option>{['applied', 'reviewing', 'interview', 'shortlisted', 'rejected'].map((status) => <option key={status} value={status}>{status}</option>)}</select></label><span>{filteredApplications.length} shown</span></div>}
         {filteredApplications.length ? <div className="cards-list">{filteredApplications.map((application) => <article className="panel application-card" key={application.id}>
           <div className="application-top"><div><span className="section-eyebrow">{application.company} · {fmtDate(application.created_at)}</span><h3>{application.title}</h3><p className="muted">{recruiter ? application.candidate_name : application.resume_name}</p></div><span className="status-pill" data-stage={application.status}>{application.status}</span></div>
-          <details className="report-disclosure"><summary><span className="mini-score">{application.match_report.score}%</span><strong>Skill evidence</strong><span className="summary-hint">View report</span></summary><Report report={application.match_report} /></details>
+          <details className="report-disclosure" open={reviewId === application.id}><summary id={'review-' + application.id}><span className="mini-score">{application.match_report.score}%</span><strong>Skill evidence</strong><span className="summary-hint">View report</span></summary><Report report={application.match_report} /></details>
           {recruiter ? <><div className="review-actions">{application.share_resume ? <><button className="button button-outline" onClick={() => viewApplicationResume(application)}>Review shared CV</button><a className="button button-outline" href={`/api/applications/${application.id}/resume-file`}>Download CV</a></> : <p className="hint">The candidate has not shared their CV file. Review the skill evidence above.</p>}</div><label className="stage-control">Update stage<select value={application.status} disabled={busy} onChange={(event) => action(() => send(`/applications/${application.id}`, { status: event.target.value }, 'PATCH'), 'Application stage updated.')}><option value="applied">Applied</option><option value="reviewing">Reviewing</option><option value="interview">Interview</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option></select></label>{applicationDetail?.id === application.id && <section className="resume-detail"><div className="section-heading"><h4>{applicationDetail.name}</h4><button className="text-link" onClick={() => setApplicationDetail(null)}>Close</button></div><pre>{applicationDetail.text}</pre></section>}</> : <><label className="consent-control"><input type="checkbox" checked={application.share_resume} disabled={busy} onChange={(event) => action(() => send(`/applications/${application.id}/share`, { shareResume: event.target.checked }, 'PATCH'), event.target.checked ? 'CV sharing enabled.' : 'CV sharing stopped.')} /><span><strong>Share CV with this recruiter</strong><small>{application.share_resume ? 'The recruiter can review and download your CV.' : 'Only the match report is visible to the recruiter.'}</small></span></label><button className="text-link danger" disabled={busy} onClick={() => withdraw(application)}>Withdraw application</button></>}
         </article>)}</div> : <div className="panel empty">{applications.length ? 'No applications match these filters.' : 'No applications yet.'}</div>}
       </>}
