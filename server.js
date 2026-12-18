@@ -195,10 +195,11 @@ const adminApplications = `SELECT a.id,a.job_id,a.status,a.created_at,j.title,j.
   FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id`;
 
 app.get('/api/admin/records', requireRole('admin'), route(async (req, res) => {
-  const { kind, search = '', status = '', job = '' } = req.query;
+  const { kind, search = '', status = '', job = '', from = '', to = '' } = req.query;
   const page = Number(req.query.page || 1);
   if (!['jobs', 'applications'].includes(kind) || !Number.isSafeInteger(page) || page < 1 || page > 100000000 ||
-      [search, status, job].some(value => typeof value !== 'string' || value.length > 500)) {
+      [search, status, job, from, to].some(value => typeof value !== 'string' || value.length > 500) ||
+      (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) {
     throw fail(400, 'Invalid directory filters');
   }
   const jobs = kind === 'jobs';
@@ -208,8 +209,35 @@ app.get('/api/admin/records', requireRole('admin'), route(async (req, res) => {
     WHERE ($1 = '' OR status = $1)
       AND strpos(lower(concat_ws(' ',title,company,${fields},status)),lower($2)) > 0
       AND ($3::uuid IS NULL OR ${jobs ? 'id' : 'job_id'} = $3)
-    ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET $4`, [status, search.trim(), job || null, (page-1)*20]);
+      AND ($5 = '' OR records.created_at >= $5::date)
+      AND ($6 = '' OR records.created_at < ($6::date + interval '1 day'))
+    ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET $4`, [status, search.trim(), job || null, (page-1)*20, from, to]);
   res.json({ items: rows, total: rows[0]?.total || 0 });
+}));
+
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+app.get('/api/admin/export', requireRole('admin'), route(async (req, res) => {
+  const { kind, search = '', status = '', job = '', from = '', to = '' } = req.query;
+  if (!['jobs', 'applications'].includes(kind) || [search, status, job, from, to].some(value => typeof value !== 'string' || value.length > 500) ||
+      (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) throw fail(400, 'Invalid export filters');
+  const jobs = kind === 'jobs';
+  const fields = jobs ? 'location,recruiter_name' : 'candidate_name,candidate_email';
+  const { rows } = await pool.query(`SELECT records.* FROM (${jobs ? adminJobs : adminApplications}) records
+    WHERE ($1 = '' OR status = $1)
+      AND strpos(lower(concat_ws(' ',title,company,${fields},status)),lower($2)) > 0
+      AND ($3::uuid IS NULL OR ${jobs ? 'id' : 'job_id'} = $3)
+      AND ($4 = '' OR records.created_at >= $4::date)
+      AND ($5 = '' OR records.created_at < ($5::date + interval '1 day'))
+    ORDER BY created_at DESC,id DESC`, [status, search.trim(), job || null, from, to]);
+  const headers = jobs ? ['Job title', 'Company', 'Recruiter', 'Location', 'Posted', 'Status', 'Applications'] : ['Applicant', 'Email', 'Job title', 'Company', 'Stage', 'Applied'];
+  const lines = [headers, ...rows.map(item => jobs
+    ? [item.title, item.company, item.recruiter_name, item.location, item.created_at.toISOString(), item.status, item.application_count]
+    : [item.candidate_name, item.candidate_email, item.title, item.company, item.status, item.created_at.toISOString()])]
+    .map(row => row.map(csvCell).join(','));
+  res.type('text/csv').set('Content-Disposition', `attachment; filename="hiresmart-${kind}.csv"`).send(`\uFEFF${lines.join('\n')}\n`);
 }));
 
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
@@ -234,6 +262,22 @@ app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => 
     FROM bounds ORDER BY day`),
   ]);
   res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows });
+}));
+app.get('/api/admin/applications/:id', requireRole('admin'), route(async (req, res) => {
+  const { rows } = await pool.query(`SELECT a.*,j.title,j.company,j.location,j.description,j.required_skills,j.preferred_skills,
+      c.name AS candidate_name,c.email AS candidate_email,r.original_name AS resume_name,r.extracted_text,
+      u.name AS recruiter_name
+    FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users c ON c.id=a.candidate_id
+    JOIN users u ON u.id=j.recruiter_id JOIN resumes r ON r.id=a.resume_id WHERE a.id=$1`, [req.params.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  const [notes, events] = await Promise.all([
+    pool.query(`SELECT n.id,n.note,n.created_at,u.name AS author_name FROM application_notes n JOIN users u ON u.id=n.author_id WHERE n.application_id=$1 ORDER BY n.created_at DESC`, [req.params.id]),
+    pool.query(`SELECT e.id,e.event_type,e.detail,e.created_at,u.name AS actor_name FROM application_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.application_id=$1 ORDER BY e.created_at DESC`, [req.params.id]),
+  ]);
+  const application = rows[0];
+  application.resume_text = application.share_resume ? application.extracted_text : null;
+  delete application.extracted_text;
+  res.json({ application, notes: notes.rows, events: events.rows });
 }));
 
 function skills(value, required) {
@@ -427,6 +471,7 @@ app.post('/api/applications', requireRole('candidate'), route(async (req, res) =
   try {
     const { rows } = await pool.query(`INSERT INTO applications(id,job_id,candidate_id,resume_id,match_report,share_resume)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [crypto.randomUUID(), jobs[0].id, req.user.id, resume.id, report, req.body?.shareResume === true]);
+    await logApplicationEvent(rows[0].id, req.user.id, 'application_submitted', 'Application submitted');
     res.status(201).json({ application: rows[0] });
   } catch (error) {
     if (error.code === '23505') throw fail(409, 'You have already applied to this job');
@@ -471,7 +516,50 @@ app.delete('/api/applications/:id', requireRole('candidate'), route(async (req, 
   if (!rows[0]) throw fail(404, 'Application not found');
   res.json({ ok: true });
 }));
+async function recruiterApplication(req, applicationId) {
+  const { rows } = await pool.query(`SELECT a.*,j.title,j.company,j.recruiter_id,c.name AS candidate_name,c.email AS candidate_email
+    FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users c ON c.id=a.candidate_id
+    WHERE a.id=$1 AND j.recruiter_id=$2`, [applicationId, req.user.id]);
+  if (!rows[0]) throw fail(404, 'Application not found');
+  return rows[0];
+}
+async function logApplicationEvent(applicationId, actorId, eventType, detail) {
+  await pool.query('INSERT INTO application_events(id,application_id,actor_id,event_type,detail) VALUES($1,$2,$3,$4,$5)', [crypto.randomUUID(), applicationId, actorId || null, eventType, detail]);
+}
+function formatEventDate(value, timezone) {
+  return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone || 'UTC' }).format(new Date(value));
+}
+async function sendInterviewNotification(application) {
+  const smtpReady = Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
+  if (!smtpReady) return false;
+  const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined });
+  const when = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short', timeZone: application.interview_timezone }).format(new Date(application.interview_at));
+  const lines = [`Hello ${application.candidate_name},`, '', `Your interview for ${application.title} at ${application.company} has been scheduled for ${when} (${application.interview_timezone}).`];
+  if (application.interview_interviewer) lines.push(`Interviewer: ${application.interview_interviewer}`);
+  if (application.interview_link) lines.push(`Meeting link: ${application.interview_link}`);
+  lines.push('', 'Please reply to the recruiter if you need help with the schedule.', '', 'HireSmart');
+  await transport.sendMail({ from: process.env.SMTP_FROM, to: application.candidate_email, subject: `Interview scheduled for ${application.title}`, text: lines.join('\n') });
+  return true;
+}
+app.get('/api/applications/:id/activity', requireRole('recruiter'), route(async (req, res) => {
+  await recruiterApplication(req, req.params.id);
+  const [notes, events] = await Promise.all([
+    pool.query(`SELECT n.id,n.note,n.created_at,u.name AS author_name FROM application_notes n JOIN users u ON u.id=n.author_id WHERE n.application_id=$1 ORDER BY n.created_at DESC`, [req.params.id]),
+    pool.query(`SELECT e.id,e.event_type,e.detail,e.created_at,u.name AS actor_name FROM application_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.application_id=$1 ORDER BY e.created_at DESC`, [req.params.id]),
+  ]);
+  res.json({ notes: notes.rows, events: events.rows });
+}));
+app.post('/api/applications/:id/notes', requireRole('recruiter'), route(async (req, res) => {
+  await recruiterApplication(req, req.params.id);
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (!note || note.length > 2000) throw fail(400, 'Write a note between 1 and 2,000 characters');
+  const { rows } = await pool.query(`INSERT INTO application_notes(id,application_id,author_id,note) VALUES($1,$2,$3,$4)
+    RETURNING id,note,created_at`, [crypto.randomUUID(), req.params.id, req.user.id, note]);
+  await logApplicationEvent(req.params.id, req.user.id, 'note_added', 'Recruiter added a note');
+  res.status(201).json({ note: { ...rows[0], author_name: req.user.name } });
+}));
 app.put('/api/applications/:id/interview', requireRole('recruiter'), route(async (req, res) => {
+  const previousApplication = await recruiterApplication(req, req.params.id);
   const { scheduledAt, timezone, meetingLink, interviewer } = req.body || {};
   if (typeof scheduledAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduledAt)) throw fail(400, 'Choose a valid interview date and time');
   const parsedLocal = new Date(`${scheduledAt}:00.000Z`);
@@ -497,14 +585,20 @@ app.put('/api/applications/:id/interview', requireRole('recruiter'), route(async
     FROM jobs j WHERE a.id=$1 AND a.job_id=j.id AND j.recruiter_id=$6 RETURNING a.*`,
   [req.params.id, converted[0].interview_at, timezone, cleanLink || null, cleanInterviewer || null, req.user.id]);
   if (!rows[0]) throw fail(404, 'Application not found');
-  res.json({ application: rows[0] });
+  const application = await recruiterApplication(req, req.params.id);
+  await logApplicationEvent(req.params.id, req.user.id, previousApplication.interview_at ? 'interview_rescheduled' : 'interview_scheduled', `${previousApplication.interview_at ? 'Interview rescheduled' : 'Interview scheduled'} for ${formatEventDate(application.interview_at, application.interview_timezone)}`);
+  let emailSent = false;
+  try { emailSent = await sendInterviewNotification(application); } catch (error) { console.error('Interview notification failed:', error); }
+  res.json({ application, emailSent });
 }));
 app.patch('/api/applications/:id', requireRole('recruiter'), route(async (req, res) => {
   if (!['reviewing', 'shortlisted', 'rejected'].includes(req.body?.status)) throw fail(400, 'Use the interview scheduler to set this stage');
+  const previousApplication = await recruiterApplication(req, req.params.id);
   const { rows } = await pool.query(`UPDATE applications a SET status=$1,interview_at=NULL,interview_timezone=NULL,
       interview_link=NULL,interview_interviewer=NULL FROM jobs j
     WHERE a.id=$2 AND a.job_id=j.id AND j.recruiter_id=$3 RETURNING a.*`, [req.body.status, req.params.id, req.user.id]);
   if (!rows[0]) throw fail(404, 'Application not found');
+  await logApplicationEvent(req.params.id, req.user.id, 'stage_changed', `Stage changed from ${previousApplication.status} to ${req.body.status}`);
   res.json({ application: rows[0] });
 }));
 

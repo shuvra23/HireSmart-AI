@@ -54,6 +54,18 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS jobs_status_created_idx ON jobs(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS applications_candidate_idx ON applications(candidate_id);
     CREATE INDEX IF NOT EXISTS applications_job_idx ON applications(job_id);
+    CREATE TABLE IF NOT EXISTS application_notes (
+      id UUID PRIMARY KEY, application_id UUID NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+      author_id UUID NOT NULL REFERENCES users(id), note TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS application_events (
+      id UUID PRIMARY KEY, application_id UUID NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+      actor_id UUID REFERENCES users(id) ON DELETE SET NULL, event_type TEXT NOT NULL,
+      detail TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS application_notes_application_idx ON application_notes(application_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS application_events_application_idx ON application_events(application_id, created_at DESC);
     ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
     ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('candidate','recruiter','admin'));
     ALTER TABLE applications ADD COLUMN IF NOT EXISTS share_resume BOOLEAN NOT NULL DEFAULT false;

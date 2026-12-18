@@ -41,6 +41,8 @@ The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/hea
    Open **Improve my CV** to review wording suggestions, edit a separate draft, and save versions. Download a saved version as PDF, DOCX, or text and rerun its job match.
 4. As a recruiter, open **Candidate pipeline** to review the application and update its stage.
 
+5. Select a candidate to add private recruiter notes, review the activity history, and schedule an interview. Candidates see scheduled interviews in **Applications**. To email the candidate automatically when an interview is created or rescheduled, add the SMTP values shown in `.env.example` (`SMTP_HOST`, `SMTP_FROM`, and, when required by your provider, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, and `SMTP_SECURE`). Without SMTP, the schedule is still saved and visible in the app.
+
 Candidates choose whether to share the uploaded CV with each recruiter when applying, and can change that choice later from **Applications**. A recruiter can read or download a CV only while that application grants access. Recruiters can edit job details, and can edit skill requirements until the first application arrives. The pipeline has job and stage filters.
 
 When posting a job, add required and preferred skills one at a time using the **+ Add skill** buttons or the Enter key. Required skills need at least one entry.
@@ -48,6 +50,8 @@ When posting a job, add required and preferred skills one at a time using the **
 ## Local admin demo
 
 For a local admin dashboard, set `ENABLE_DEMO_ADMIN=true` in `.env` and restart the API. Sign in with `admin@hiresmart.local` and `HireSmartAdmin!2026`. This fixed demo account can view live user, job, and application summaries. It cannot be created through registration or used when `NODE_ENV=production`. Do not expose the demo server to the public internet.
+
+The admin workspace includes separate Users, Jobs, and Applications directories. Use the status/search filters and date range on Jobs or Applications, select an applicant to inspect match evidence and shared CV text, and use **Export CSV** to download the currently filtered directory.
 
 The matcher looks for skill phrases in extracted CV text. It uses extra context checks for ambiguous names such as Go, R, and C, but it can still miss relevant experience or find incidental mentions. Review the source lines and the whole application before making a decision. Scanned image PDFs need OCR and are not supported yet.
 

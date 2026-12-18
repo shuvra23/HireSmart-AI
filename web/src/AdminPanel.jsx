@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UsersRound, BriefcaseBusiness, FileText, ArrowUpRight, ArrowRight, RefreshCw, Search, ShieldCheck, ChevronRight } from 'lucide-react';
+import { UsersRound, BriefcaseBusiness, FileText, ArrowUpRight, ArrowRight, RefreshCw, Search, ShieldCheck, ChevronRight, Download, X, CalendarDays, Mail, Clock, StickyNote, Activity, ExternalLink } from 'lucide-react';
 import { Sidebar } from './Identity';
 import './admin.css';
 
@@ -32,7 +32,7 @@ const columns = {
   users: [['Name','name'], ['Email','email'], ['Role','role'], ['Joined','created_at']],
 };
 
-function AdminTable({ kind, rows, showApplicants }) {
+function AdminTable({ kind, rows, showApplicants, openApplication }) {
   const fields = columns[kind];
   function cell(item, key) {
     if (key === 'created_at') return <time dateTime={item.created_at}>{date(item.created_at)}</time>;
@@ -50,6 +50,9 @@ function AdminTable({ kind, rows, showApplicants }) {
     if (kind === 'jobs' && key === 'title' && item.application_count > 0) {
       return <button className="ad-title" onClick={() => showApplicants(item)}>{item.title}</button>;
     }
+    if (kind === 'applications' && key === 'candidate_name') {
+      return <button className="ad-title" onClick={() => openApplication(item.id)}>{item.candidate_name}</button>;
+    }
     return item[key] || '—';
   }
   return <table className="ad-table" aria-label={kind === 'jobs' ? 'Applications by job' : kind}>
@@ -58,6 +61,26 @@ function AdminTable({ kind, rows, showApplicants }) {
       {fields.map(([label,key]) => <td key={key} data-label={label}>{cell(item,key)}</td>)}
     </tr>)}</tbody>
   </table>;
+}
+
+function AdminApplicationDetail({ detail, onClose }) {
+  if (!detail) return null;
+  const { application, notes, events } = detail;
+  const report = application.match_report;
+  return <div className="ad-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <aside className="ad-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="admin-application-title">
+      <header className="ad-detail-header"><div><span className="ad-kicker">APPLICATION REVIEW</span><h2 id="admin-application-title">{application.candidate_name}</h2><p>{application.title} · {application.company}</p></div><button className="ad-close" type="button" aria-label="Close applicant details" onClick={onClose}><X size={21}/></button></header>
+      <div className="ad-detail-body">
+        <div className="ad-detail-summary"><div className="ad-detail-score"><strong>{application.match_report.score}%</strong><span>Documented match</span></div><div><span className="ad-badge" data-state={application.status}>{application.status}</span><p className="ad-detail-meta"><Clock size={15}/>{new Date(application.created_at).toLocaleString()}</p></div></div>
+        <section className="ad-detail-section"><h3>Candidate details</h3><p><Mail size={16}/><a href={`mailto:${application.candidate_email}`}>{application.candidate_email}</a></p><p><BriefcaseBusiness size={16}/>{application.recruiter_name} · {application.location}</p><p><FileText size={16}/>{application.resume_name}{application.share_resume ? ' · CV shared' : ' · Match evidence only'}</p></section>
+        {application.interview_at && <section className="ad-detail-section ad-detail-interview"><h3>Interview scheduled</h3><p><CalendarDays size={16}/>{new Intl.DateTimeFormat(undefined, { dateStyle:'full', timeStyle:'short', timeZone:application.interview_timezone || undefined }).format(new Date(application.interview_at))}</p>{application.interview_interviewer&&<p><UsersRound size={16}/>{application.interview_interviewer}</p>}{application.interview_link&&<a href={application.interview_link} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/>Open meeting link</a>}</section>}
+        {report && <section className="ad-detail-section"><h3>Skill evidence</h3><p className="ad-detail-note">{report.method}</p><div className="ad-evidence-list">{[...report.required, ...report.preferred].map(item => <div key={item.skill}><span className={item.evidence ? 'evidence-found' : 'evidence-missing'}>{item.evidence ? '✓' : '—'} {item.skill}</span><small>{item.evidence || 'Not found in the uploaded CV'}</small></div>)}</div></section>}
+        {application.resume_text && <section className="ad-detail-section"><details><summary>Read shared CV text</summary><pre className="ad-resume-preview">{application.resume_text}</pre></details></section>}
+        <section className="ad-detail-section"><h3><StickyNote size={17}/> Recruiter notes <span>{notes.length}</span></h3>{notes.length ? notes.map(note => <article className="ad-note" key={note.id}><p>{note.note}</p><small>{note.author_name} · {new Date(note.created_at).toLocaleString()}</small></article>) : <p className="ad-empty-inline">No recruiter notes yet.</p>}</section>
+        <section className="ad-detail-section"><h3><Activity size={17}/> Activity history</h3>{events.length ? <div className="ad-event-list">{events.map(event => <div className="ad-event" key={event.id}><i/><div><strong>{event.detail}</strong><small>{event.actor_name || 'System'} · {new Date(event.created_at).toLocaleString()}</small></div></div>)}</div> : <p className="ad-empty-inline">No activity recorded yet.</p>}</section>
+      </div>
+    </aside>
+  </div>;
 }
 
 function Record({ kind, item, open, activity }) {
@@ -88,7 +111,12 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [updated, setUpdated] = useState('');
+  const [detailId, setDetailId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailError, setDetailError] = useState('');
   async function refresh() {
     setLoading(true);
     setError('');
@@ -99,6 +127,13 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     finally { setLoading(false); }
   }
   useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    if (!detailId) { setDetail(null); return undefined; }
+    let active = true;
+    setDetail(null); setDetailError('');
+    api(`/admin/applications/${detailId}`).then(result => { if (active) setDetail(result); }).catch(cause => { if (active) setDetailError(cause.message); });
+    return () => { active = false; };
+  }, [detailId]);
   const [job, setJob] = useState(null);
   const [page, setPage] = useState(1);
   const [records, setRecords] = useState(null);
@@ -109,7 +144,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     setRecords(null);
     if (!directory || !data) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ kind:view, search:query, status:filter, page, job:job?.id || '' });
+    const params = new URLSearchParams({ kind:view, search:query, status:filter, page, job:job?.id || '', from, to });
     const timer = setTimeout(async () => {
       try {
         const result = await api('/admin/records?' + params, { signal:controller.signal });
@@ -121,7 +156,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
       }
     }, query ? 200 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [data, view, directory, query, filter, page, job]);
+  }, [data, view, directory, query, filter, page, job, from, to]);
   function resetPage(next = 1) {
     setPage(next);
   }
@@ -130,10 +165,12 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     setQuery(search);
     setJob(selectedJob);
     setFilter('');
+    setFrom(''); setTo('');
     resetPage();
     window.scrollTo(0, 0);
   }
   const showApplicants = item => navigate('applications', '', { id:item.job_id || item.id, title:item.title, company:item.company });
+  const openApplication = id => setDetailId(id);
   const overview = view === 'overview';
   const title = nav.find(([key]) => key === view)[1];
   const items = data?.users || [];
@@ -159,7 +196,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
           <div className="ad-metrics">{nav.slice(1).map(([kind,label]) => <Metric key={kind} {...{kind,label,data,navigate}}/>)}</div>
           <section className="ad-jobs-section">
             <header><div><h2>Job performance</h2><p>{data.counts.jobs} published {data.counts.jobs === 1 ? 'role' : 'roles'} · Applications received for each role</p></div><button onClick={() => navigate('jobs')}>View all jobs <ArrowRight size={17}/></button></header>
-            {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants}/>}
+            {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants} openApplication={openApplication}/>}
             {!data.jobs.length && <p>No jobs posted yet.</p>}
           </section>
         </> : <section>
@@ -173,13 +210,14 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
               <option value="">{view === 'users' ? 'All roles' : 'All statuses'}</option>
               {states.map(state => <option key={state} value={state}>{state[0].toUpperCase()+state.slice(1)}</option>)}
             </select>
+            {directory && <><label className="ad-date-filter"><CalendarDays size={17}/><input type="date" aria-label="From date" value={from} onChange={e => { setFrom(e.target.value); resetPage(); }}/><span>to</span><input type="date" aria-label="To date" value={to} onChange={e => { setTo(e.target.value); resetPage(); }}/></label><a className="ad-export" href={`/api/admin/export?kind=${view}&search=${encodeURIComponent(query)}&status=${encodeURIComponent(filter)}&job=${encodeURIComponent(job?.id || '')}&from=${from}&to=${to}`}><Download size={16}/> Export CSV</a></>}
             <span aria-live="polite">{directory ? pending ? '' : total + ' ' + (total === 1 ? view.slice(0,-1) : view) : matches.length + ' of ' + items.length + (data.counts.users > items.length ? ' most recent' : '')}</span>
           </header>
           {directoryError && <p role="alert">{directoryError}</p>}
           {pending && !directoryError && <p>Loading {view}…</p>}
-          {matches.length > 0 && <AdminTable kind={view} rows={matches} showApplicants={showApplicants}/>}
+          {matches.length > 0 && <AdminTable kind={view} rows={matches} showApplicants={showApplicants} openApplication={openApplication}/>}
           {!pending && !matches.length && <p>{query || filter ? 'No matching records.' : 'No '+view+' yet.'}</p>}
-          {(query || filter) && <button className="ad-clear" onClick={() => navigate(view,'',job)}>Clear filters</button>}
+          {(query || filter || from || to) && <button className="ad-clear" onClick={() => navigate(view,'',job)}>Clear filters</button>}
           {directory && total > 20 && <header className="ad-pages">
             <button disabled={page === 1} onClick={() => resetPage(page-1)}>Previous</button>
             <span>Page {page} of {Math.ceil(total/20)}</span>
@@ -189,5 +227,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
         {updated && <footer>Updated at {updated}{overview && data.daily && ' · Daily counts use UTC'}</footer>}
       </div>
     </main>
+    {detailError && <div className="ad-detail-error" role="alert">{detailError}<button onClick={() => setDetailError('')}><X size={16}/></button></div>}
+    <AdminApplicationDetail detail={detail} onClose={() => setDetailId(null)}/>
   </div>;
 }

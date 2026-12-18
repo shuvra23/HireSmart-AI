@@ -177,6 +177,7 @@ pre,.improve-columns .improve-draft{white-space:pre-wrap;overflow-wrap:anywhere;
 .improve-match>div+div,.improve-saved{margin:0}
 .improve-suggestion{padding:18px 0;border-top:1px solid var(--line)}
 .improve-suggestion button{flex:none}
+.improve-guidance-list{display:grid;gap:10px}.improve-guidance-item{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;border:1px solid #dce8e5;border-radius:12px;background:#f7fbfa}.improve-guidance-item>span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#d8f1e8;color:#08745e;font-weight:800;flex:none}.improve-guidance-item.priority-high{border-color:#f0ddae;background:#fffaf0}.improve-guidance-item.priority-high>span{background:#ffe7a9;color:#976b0e}.improve-guidance-item strong{color:#234f55}.improve-guidance-item p{margin-top:3px;color:#607879;font-size:14px;line-height:1.5}
 .improve-before{text-decoration:line-through;text-decoration-color:#b79388;margin:8px 0}
 .improve-columns>div{display:grid;grid-template-rows:auto 1fr;gap:12px}
 .improve-columns pre,.improve-columns textarea{height:420px}
@@ -524,6 +525,11 @@ html[data-font-size="larger"] .candidate-job-main h3{font-size:31px}
 .interview-modal .form-stack input,.interview-modal .form-stack select{min-height:48px;font-size:16px}
 .interview-modal .hint{margin:-9px 0 0;color:#5e7587;font-size:14px}
 .interview-modal-actions{margin-top:3px}
+.pipeline-notes{display:grid;gap:12px;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.pipeline-notes h4{display:flex;align-items:center;gap:7px;margin-top:5px;color:var(--ink);font-size:17px}
+.pipeline-notes form{display:grid;gap:8px}.pipeline-notes textarea{min-height:74px;padding:10px 12px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#fbfdfd;font-size:14px}.pipeline-notes form .button{justify-self:start;min-height:38px;padding:8px 13px;font-size:13px}
+.pipeline-note{padding:11px 12px;border:1px solid #dbe7e6;border-radius:10px;background:#f6faf9}.pipeline-note p{color:#3f5d5d;font-size:14px;line-height:1.5}.pipeline-note small,.pipeline-events small{display:block;margin-top:4px;color:#718383;font-size:12px}
+.pipeline-events{display:grid;gap:10px}.pipeline-events>div{display:flex;gap:9px;align-items:flex-start}.pipeline-events i{width:8px;height:8px;margin-top:5px;border-radius:50%;background:#16856f;box-shadow:0 0 0 3px #d9f2e9;flex:none}.pipeline-events span{display:grid;gap:2px}.pipeline-events strong{color:#4d6868;font-size:13px;font-weight:650}
 .candidate-interview-details{display:grid;gap:13px;margin:18px 0;padding:18px;border:1px solid #bce8d9;border-radius:16px;background:linear-gradient(135deg,#f0fbf7,#f5f8ff)}
 .candidate-interview-heading{display:flex;align-items:center;gap:13px}
 .candidate-interview-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:13px;background:#d7f3e9;color:#087b68}
