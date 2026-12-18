@@ -136,9 +136,14 @@ button.ad-record:hover strong {color:var(--tone)}
 .ad-table .ad-badge {display:inline-block}
 .ad-title {text-align:left;color:var(--pine);font-weight:800;overflow-wrap:anywhere}
 .ad-title:hover {text-decoration:underline}
-.ad-jobs-section h2 {font-size:1.6rem}
-.ad-jobs-section .ad-table {font-size:1rem}
-.ad-jobs-section .ad-table :is(th,td) {padding-top:19px;padding-bottom:19px}
+.ad-jobs-section h2 {font-size:1.8rem}
+.ad-jobs-section header p {font-size:.95rem}
+.ad-jobs-section header button {font-size:1rem}
+.ad-jobs-section .ad-table {font-size:1.1rem}
+.ad-jobs-section .ad-table th {font-size:.9rem}
+.ad-jobs-section .ad-table td {font-size:1.05rem}
+.ad-jobs-section .ad-table td:first-child {font-size:1.1rem}
+.ad-jobs-section .ad-table :is(th,td) {padding-top:22px;padding-bottom:22px}
 .ad-applicants,.ad-no-applicants {
   display:inline-flex;align-items:center;gap:8px;min-height:42px;
   padding:8px 12px;border:1px solid transparent;border-radius:11px;
@@ -146,6 +151,8 @@ button.ad-record:hover strong {color:var(--tone)}
 }
 .ad-no-applicants {color:#617382;font-weight:500}
 .ad-applicants {color:#006452;background:#e6f7f1;border-color:#bfe6da;font-weight:750}
+.ad-jobs-section .ad-applicants,.ad-jobs-section .ad-no-applicants {min-height:48px;font-size:1rem;padding:9px 14px}
+.ad-jobs-section .ad-badge {font-size:.9rem;padding:6px 13px}
 .ad-applicants:is(:hover,:focus-visible) {color:white;background:var(--accent);border-color:var(--accent)}
 @container (max-width: 48rem) {
   .ad-table,.ad-table tbody {display:block}
@@ -155,6 +162,8 @@ button.ad-record:hover strong {color:var(--tone)}
   .ad-table td::before {content:attr(data-label);font-size:.76rem;font-weight:650;color:var(--slate)}
   .ad-table td:has(.ad-applicants,.ad-no-applicants) {grid-column:1/-1}
   .ad-table td:first-child {grid-column:1/-1;font-size:1rem}
+  .ad-jobs-section .ad-table {font-size:1rem}
+  .ad-jobs-section .ad-table td,.ad-jobs-section .ad-table td:first-child {font-size:1rem}
 }
 @container (max-width: 21rem) {
   .ad-table tr {grid-template-columns:1fr}
