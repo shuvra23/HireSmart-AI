@@ -43,6 +43,8 @@ The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/hea
 
 5. Select a candidate to add private recruiter notes, review the activity history, and schedule an interview. Candidates see scheduled interviews in **Applications**. To email the candidate automatically when an interview is created or rescheduled, add the SMTP values shown in `.env.example` (`SMTP_HOST`, `SMTP_FROM`, and, when required by your provider, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_PORT`, and `SMTP_SECURE`). Without SMTP, the schedule is still saved and visible in the app.
 
+Recruiters can filter the pipeline by minimum match score, select several candidates for a bulk stage update, or drag a candidate row onto a stage card. Candidates see a visual application timeline, while **Improve my CV** includes a CV health summary and a downloadable PDF review.
+
 Candidates choose whether to share the uploaded CV with each recruiter when applying, and can change that choice later from **Applications**. A recruiter can read or download a CV only while that application grants access. Recruiters can edit job details, and can edit skill requirements until the first application arrives. The pipeline has job and stage filters.
 
 When posting a job, add required and preferred skills one at a time using the **+ Add skill** buttons or the Enter key. Required skills need at least one entry.

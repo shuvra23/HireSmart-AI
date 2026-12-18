@@ -138,6 +138,16 @@ function TextSizeControl() {
   </div>;
 }
 
+function ApplicationTimeline({ status }) {
+  const stages = [['applied', 'Applied'], ['reviewing', 'In review'], ['interview', 'Interview'], ['shortlisted', 'Shortlisted']];
+  const current = stages.findIndex(([key]) => key === status);
+  const rejected = status === 'rejected';
+  return <div className={`candidate-status-timeline${rejected ? ' is-rejected' : ''}`} aria-label={`Application status: ${rejected ? 'Not selected' : stages[current]?.[1] || 'Applied'}`}>
+    {stages.map(([key, label], index) => <div className={`candidate-status-step ${!rejected && index <= current ? 'is-complete' : ''} ${!rejected && index === current ? 'is-current' : ''}`} key={key}><i/><span>{label}</span></div>)}
+    {rejected && <div className="candidate-status-step is-current"><i/><span>Not selected</span></div>}
+  </div>;
+}
+
 function CandidateDashboard({ user, jobs, applications, resumes, selectedResume, setSelectedResume, selectedJob, setSelectedJob, setView }) {
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState('');
@@ -275,6 +285,12 @@ function RecruiterPipeline({ api, jobs, applications, busy, setBusy, setError, r
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [notice, setNotice] = useState('');
+  const [scoreFilter, setScoreFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkStatus, setBulkStatus] = useState('reviewing');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [draggedId, setDraggedId] = useState(null);
+  const [dropStage, setDropStage] = useState('');
   const [selected, setSelected] = useState(null);
   const [scheduleTarget, setScheduleTarget] = useState(null);
   const [scheduleLocalTime, setScheduleLocalTime] = useState('');
@@ -294,11 +310,13 @@ function RecruiterPipeline({ api, jobs, applications, busy, setBusy, setError, r
   const filtered = applications.filter(item =>
     (job === 'all' || item.job_id === job) &&
     (stage === 'all' || item.status === stage) &&
+    (!scoreFilter || item.match_report.score >= Number(scoreFilter)) &&
     `${item.candidate_name} ${item.title} ${item.company} ${item.location || ''}`.toLowerCase().includes(query.toLowerCase()));
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
   const timezones = [...new Set([scheduleTimezone, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', 'Asia/Dhaka', 'Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'UTC', 'America/New_York', 'America/Chicago', 'America/Los_Angeles'])].sort();
-  useEffect(() => setPage(1), [query, job, stage, pageSize]);
+  useEffect(() => setPage(1), [query, job, stage, pageSize, scoreFilter]);
+  useEffect(() => setSelectedIds((previous) => new Set([...previous].filter((id) => filtered.some((item) => item.id === id)))), [applications, query, job, stage, scoreFilter]);
   useEffect(() => {
     if (!selected) { setApplicationActivity({ notes: [], events: [] }); return undefined; }
     let active = true;
@@ -326,6 +344,33 @@ function RecruiterPipeline({ api, jobs, applications, busy, setBusy, setError, r
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
+  function toggleSelected(id) {
+    setSelectedIds((previous) => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  function toggleVisible() {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      const allSelected = visible.length > 0 && visible.every((item) => next.has(item.id));
+      visible.forEach((item) => allSelected ? next.delete(item.id) : next.add(item.id));
+      return next;
+    });
+  }
+  async function bulkUpdate() {
+    const targets = applications.filter((item) => selectedIds.has(item.id));
+    if (!targets.length) return;
+    setBulkBusy(true); setBusy(true); setError('');
+    try {
+      await Promise.all(targets.map((item) => send(`/applications/${item.id}`, { status: bulkStatus }, 'PATCH')));
+      await refresh(); setSelectedIds(new Set()); setNotice(`${targets.length} ${targets.length === 1 ? 'candidate' : 'candidates'} moved to ${bulkStatus}.`);
+    } catch (cause) { setError(cause.message); }
+    finally { setBulkBusy(false); setBusy(false); }
+  }
+  function dropCandidate(status) {
+    if (!draggedId) return;
+    const application = applications.find((item) => item.id === draggedId);
+    setDraggedId(null); setDropStage('');
+    if (application && application.status !== status) update(application, status);
+  }
   function openSchedule(application) {
     setSelected(application);
     const timezone = application.interview_timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -348,11 +393,12 @@ function RecruiterPipeline({ api, jobs, applications, busy, setBusy, setError, r
     <div className="pipeline-stats">{stageGroups.map(([label, key, Icon], i) => {
       const count = applications.filter(item => item.status === key).length;
       const total = Math.max(1, ...stageGroups.map(([,k]) => applications.filter(item => item.status === k).length));
-      return <button key={key} className={`pipeline-stat tone-${i}`} onClick={() => setStage(stage === key ? 'all' : key)} aria-pressed={stage === key}><span>{label}</span><strong>{count}</strong><span className="pipeline-bar"><i style={{width:`${Math.max(8, count / total * 100)}%`}}/></span><Icon size={24}/></button>;
+      return <button key={key} className={`pipeline-stat tone-${i}${dropStage === key ? ' is-drop-target' : ''}`} onClick={() => setStage(stage === key ? 'all' : key)} onDragOver={(event) => { event.preventDefault(); setDropStage(key); }} onDragLeave={() => setDropStage('')} onDrop={() => dropCandidate(key)} aria-pressed={stage === key}><span>{label}</span><strong>{count}</strong><span className="pipeline-bar"><i style={{width:`${Math.max(8, count / total * 100)}%`}}/></span><Icon size={24}/></button>;
     })}</div>
-    <div className="pipeline-columns"><section className="pipeline-table panel"><div className="pipeline-table-head"><div><h3>Interview candidates</h3><p>{applications.filter(item => item.status === 'interview' && item.interview_at).length} interviews scheduled</p></div><label className="pipeline-search"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search candidates or roles" /></label><label className="pipeline-filter"><Funnel size={18}/><select aria-label="Filter by job" value={job} onChange={e=>setJob(e.target.value)}><option value="all">All jobs</option>{jobs.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button className="pipeline-more" aria-label="More candidate actions" onClick={() => setNotice('Choose a candidate row to review their application.') }><MoreVertical size={20}/></button></div>
+    <div className="pipeline-columns"><section className="pipeline-table panel"><div className="pipeline-table-head"><div><h3>Interview candidates</h3><p>{applications.filter(item => item.status === 'interview' && item.interview_at).length} interviews scheduled</p></div><label className="pipeline-search"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search candidates or roles" /></label><label className="pipeline-filter"><Funnel size={18}/><select aria-label="Filter by job" value={job} onChange={e=>setJob(e.target.value)}><option value="all">All jobs</option>{jobs.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="pipeline-score-filter"><span>Min match</span><input type="number" min="0" max="100" value={scoreFilter} onChange={e=>setScoreFilter(e.target.value)} placeholder="0%" aria-label="Minimum match score"/></label><button className="pipeline-more" aria-label="More candidate actions" onClick={() => setNotice('Select candidates to apply a bulk stage update.') }><MoreVertical size={20}/></button></div>
       {notice && <p className="success pipeline-notice" role="status">{notice}</p>}
-      <div className="pipeline-table-scroll"><table><thead><tr><th>Candidate Name</th><th>Role</th><th>Stage</th><th>Match</th><th>Rating</th><th>Applied</th><th>Location</th><th>Actions</th></tr></thead><tbody>{visible.map(application=><tr key={application.id}><td><button className="candidate-name" onClick={()=>{setSelected(application); if(application.share_resume) viewApplicationResume(application);}}>{application.candidate_name}</button></td><td>{application.title}</td><td><select className="pipeline-stage" value={application.status} disabled={busy} aria-label={`Stage for ${application.candidate_name}`} onChange={e=>update(application,e.target.value)}>{['applied','reviewing','interview','shortlisted','rejected'].map(value=><option key={value} value={value}>{value === 'applied' ? 'Applied' : value === 'reviewing' ? 'Screening' : value === 'interview' ? 'Interview' : value === 'shortlisted' ? 'Hired' : 'Rejected'}</option>)}</select></td><td><span className="pipeline-score">{application.match_report.score}%</span></td><td className="pipeline-stars" aria-label="Match score rating">{'★'.repeat(Math.max(1,Math.min(5,Math.round(application.match_report.score/20))))}<span>{'★'.repeat(5-Math.max(1,Math.min(5,Math.round(application.match_report.score/20))))}</span></td><td>{fmtDate(application.created_at)}</td><td><span className="pipeline-location"><MapPin size={14}/>{application.location || application.company}</span></td><td><button className="pipeline-action" disabled={busy} onClick={()=>openSchedule(application)}>{application.status === 'interview' && application.interview_at ? 'Reschedule' : 'Schedule'}</button></td></tr>)}</tbody></table></div>
+      {selectedIds.size > 0 && <div className="pipeline-bulk-bar"><strong>{selectedIds.size} selected</strong><label>Move to<select value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)}><option value="reviewing">In review</option><option value="shortlisted">Shortlisted</option><option value="rejected">Not selected</option></select></label><button className="button button-dark" disabled={bulkBusy} onClick={bulkUpdate}>{bulkBusy ? 'Updating…' : 'Apply to selected'}</button><button className="text-link" onClick={() => setSelectedIds(new Set())}>Clear</button></div>}
+      <div className="pipeline-table-scroll"><table><thead><tr><th className="pipeline-select-cell"><input type="checkbox" checked={visible.length > 0 && visible.every((item) => selectedIds.has(item.id))} onChange={toggleVisible} aria-label="Select visible candidates"/></th><th>Candidate Name</th><th>Role</th><th>Stage</th><th>Match</th><th>Rating</th><th>Applied</th><th>Location</th><th>Actions</th></tr></thead><tbody>{visible.map(application=><tr key={application.id} draggable onDragStart={() => setDraggedId(application.id)} onDragEnd={() => { setDraggedId(null); setDropStage(''); }}><td className="pipeline-select-cell"><input type="checkbox" checked={selectedIds.has(application.id)} onChange={() => toggleSelected(application.id)} aria-label={`Select ${application.candidate_name}`}/></td><td><button className="candidate-name" onClick={()=>{setSelected(application); if(application.share_resume) viewApplicationResume(application);}}>{application.candidate_name}</button></td><td>{application.title}</td><td><select className="pipeline-stage" value={application.status} disabled={busy} aria-label={`Stage for ${application.candidate_name}`} onChange={e=>update(application,e.target.value)}>{['applied','reviewing','interview','shortlisted','rejected'].map(value=><option key={value} value={value}>{value === 'applied' ? 'Applied' : value === 'reviewing' ? 'Screening' : value === 'interview' ? 'Interview' : value === 'shortlisted' ? 'Hired' : 'Rejected'}</option>)}</select></td><td><span className="pipeline-score">{application.match_report.score}%</span></td><td className="pipeline-stars" aria-label="Match score rating">{'★'.repeat(Math.max(1,Math.min(5,Math.round(application.match_report.score/20))))}<span>{'★'.repeat(5-Math.max(1,Math.min(5,Math.round(application.match_report.score/20))))}</span></td><td>{fmtDate(application.created_at)}</td><td><span className="pipeline-location"><MapPin size={14}/>{application.location || application.company}</span></td><td><button className="pipeline-action" disabled={busy} onClick={()=>openSchedule(application)}>{application.status === 'interview' && application.interview_at ? 'Reschedule' : 'Schedule'}</button></td></tr>)}</tbody></table></div>
       {!visible.length && <div className="pipeline-empty">No candidates match these filters.</div>}
       <div className="pipeline-pagination"><label>Rows<select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}>{[10,20,50].map(n=><option key={n}>{n}</option>)}</select></label><span>Showing {filtered.length ? (page-1)*pageSize+1 : 0}–{Math.min(page*pageSize,filtered.length)} of {filtered.length}</span><div><button disabled={page<=1} onClick={()=>setPage(page-1)}>‹</button><strong>{page}</strong><button disabled={page>=pages} onClick={()=>setPage(page+1)}>›</button><span>of {pages}</span></div></div>
       </section><aside className="pipeline-assistant panel"><h3>AI Assistant</h3><p>Evidence based recommendations</p><h4>Top candidate matches</h4>{[...applications].sort((a,b)=>b.match_report.score-a.match_report.score).slice(0,3).map(application=><article className="recommendation" key={application.id}><span className="recommendation-priority">{application.match_report.score >= 85 ? 'Strong match' : application.match_report.score >= 65 ? 'Good match' : 'Review'}</span><strong>{application.candidate_name}</strong><p>{application.match_report.score}% documented skill match for {application.title}.</p>{application.interview_at && <small className="recommendation-date">{formatInterviewDate(application.interview_at, application.interview_timezone)}</small>}<button className="button button-dark" disabled={busy} onClick={()=>openSchedule(application)}>{application.status === 'interview' && application.interview_at ? 'Reschedule interview' : 'Schedule interview'}</button></article>)}{!applications.length&&<p className="pipeline-empty">Recommendations appear when candidates apply.</p>}{selected&&<section className="pipeline-selected"><h4>Application evidence</h4><p>{selected.candidate_name} · {selected.title}</p>{selected.interview_at&&<p className="selected-interview-date"><CalendarDays size={16}/>{formatInterviewDate(selected.interview_at,selected.interview_timezone)}</p>}<Report report={selected.match_report}/>{selected.share_resume&&<button className="button button-outline" onClick={()=>viewApplicationResume(selected)}>Review shared CV</button>}<section className="pipeline-notes"><h4>Recruiter notes</h4><form onSubmit={addNote}><textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={2000} placeholder="Add a private note about this candidate…"/><button className="button button-outline" disabled={activityBusy || !noteDraft.trim()}>{activityBusy?'Saving…':'Add note'}</button></form>{applicationActivity.notes.map(note=><article className="pipeline-note" key={note.id}><p>{note.note}</p><small>{note.author_name || 'You'} · {fmtDate(note.created_at)}</small></article>)}<h4>Activity history</h4><div className="pipeline-events">{applicationActivity.events.slice(0,8).map(event=><div key={event.id}><i/><span><strong>{event.detail}</strong><small>{event.actor_name || 'System'} · {fmtDate(event.created_at)}</small></span></div>)}</div></section></section>}{applicationDetail&&<section className="pipeline-cv"><h4>{applicationDetail.name}</h4><pre>{applicationDetail.text}</pre><button className="text-link" onClick={()=>setApplicationDetail(null)}>Close CV preview</button></section>}</aside></div>
@@ -486,13 +532,13 @@ function App() {
     setView('match');
   }
   const filteredApplications = applications.filter((item) => (!recruiter || pipelineStatus === 'all' || item.status === pipelineStatus) && (!recruiter || pipelineJob === 'all' || item.job_id === pipelineJob));
-  return <div className="app-shell">
+  return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a>
     <Sidebar nav={nav} view={view} user={user} logout={logout} navigate={(key) => {
       if (key === 'new-job') { setEditingJob(null); setRequiredSkills([]); setPreferredSkills([]); }
       setReviewId(null);
       setView(key); setError(''); setMessage('');
     }}/>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div>{!(recruiter && view === 'applications') && <TextSizeControl/>}<span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : !recruiter && view === 'overview' ? 'candidate-content' : !recruiter && view === 'jobs' ? 'jobs-content' : ''}`}>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{nav.find(([key]) => key === view)?.[1]}</strong></div>{!(recruiter && view === 'applications') && <TextSizeControl/>}<span className="avatar avatar-lilac small-avatar">{user.name.slice(0, 2).toUpperCase()}</span></header><div id="main-content" className={`page-content app-content ${recruiter && view === 'applications' ? 'pipeline-content' : !recruiter && view === 'overview' ? 'candidate-content' : !recruiter && view === 'jobs' ? 'jobs-content' : ''}`}>
       {!(recruiter && view === 'applications') && !(view === 'overview' && !recruiter) && !(view === 'jobs' && !recruiter) && <section className={view === 'overview' ? 'greeting-row scenic' : 'greeting-row'}><div><h1>{view === 'overview' ? `Hello, ${user.name.split(' ')[0]}` : view === 'new-job' && editingJob ? 'Edit job' : nav.find(([key]) => key === view)?.[1]}</h1><p className="subheading">{{overview: recruiter ? 'Here’s a look at your hiring activity.' : 'Here’s your job search at a glance.', jobs: recruiter ? 'Manage your listings and decide which roles are open.' : 'Find a role and compare it with your CV.', 'new-job': 'Tell candidates what the role involves and which skills matter.', match: 'See how your experience fits a role before you apply.', improve: 'Refine your wording and save a separate version.', applications: recruiter ? 'Review evidence and update each candidate’s stage.' : 'Track your progress and manage CV access.', profile: 'Manage your uploads and choose a CV to improve.'}[view]}</p></div></section>}
       {error && <p className="error banner" role="alert">{error}</p>}{message && <p className="success banner" role="status">{message}</p>}
       {view === 'improve' && !recruiter && <CvImprovementStudio api={api} send={send} jobs={jobs} resumes={resumes} selectedJob={selectedJob} setSelectedJob={setSelectedJob} selectedResume={selectedResume} setSelectedResume={setSelectedResume} />}
@@ -534,6 +580,7 @@ function App() {
         {filteredApplications.length ? <div className="cards-list">{filteredApplications.map((application) => <article className="panel application-card" key={application.id}>
           <div className="application-top"><div><span className="section-eyebrow">{application.company} · {fmtDate(application.created_at)}</span><h3>{application.title}</h3><p className="muted">{recruiter ? application.candidate_name : application.resume_name}</p></div><span className="status-pill" data-stage={application.status}>{application.status}</span></div>
           {!recruiter && application.status === 'interview' && application.interview_at && <section className="candidate-interview-details"><div className="candidate-interview-heading"><span className="candidate-interview-icon"><CalendarDays size={20}/></span><div><h4>Interview scheduled</h4><p>{formatInterviewDate(application.interview_at, application.interview_timezone)}</p></div></div><p className="candidate-interview-timezone">Timezone: {application.interview_timezone || 'Your local timezone'}</p>{application.interview_interviewer&&<p className="candidate-interviewer"><strong>Interviewer</strong>{application.interview_interviewer}</p>}{application.interview_link?<a className="button button-dark" href={application.interview_link} target="_blank" rel="noopener noreferrer">Join interview<ArrowUpRight size={16}/></a>:<p className="candidate-interview-note">The recruiter has not added a meeting link yet.</p>}</section>}
+          {!recruiter && <ApplicationTimeline status={application.status}/>}
           <details className="report-disclosure" open={reviewId === application.id}><summary id={'review-' + application.id}><span className="mini-score">{application.match_report.score}%</span><strong>Skill evidence</strong><span className="summary-hint">View report</span></summary><Report report={application.match_report} /></details>
           {recruiter ? <><div className="review-actions">{application.share_resume ? <><button className="button button-outline" onClick={() => viewApplicationResume(application)}>Review shared CV</button><a className="button button-outline" href={`/api/applications/${application.id}/resume-file`}>Download CV</a></> : <p className="hint">The candidate has not shared their CV file. Review the skill evidence above.</p>}</div><label className="stage-control">Update stage<select value={application.status} disabled={busy} onChange={(event) => action(() => send(`/applications/${application.id}`, { status: event.target.value }, 'PATCH'), 'Application stage updated.')}><option value="applied">Applied</option><option value="reviewing">Reviewing</option><option value="interview">Interview</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option></select></label>{applicationDetail?.id === application.id && <section className="resume-detail"><div className="section-heading"><h4>{applicationDetail.name}</h4><button className="text-link" onClick={() => setApplicationDetail(null)}>Close</button></div><pre>{applicationDetail.text}</pre></section>}</> : <><label className="consent-control"><input type="checkbox" checked={application.share_resume} disabled={busy} onChange={(event) => action(() => send(`/applications/${application.id}/share`, { shareResume: event.target.checked }, 'PATCH'), event.target.checked ? 'CV sharing enabled.' : 'CV sharing stopped.')} /><span><strong>Share CV with this recruiter</strong><small>{application.share_resume ? 'The recruiter can review and download your CV.' : 'Only the match report is visible to the recruiter.'}</small></span></label><button className="text-link danger" disabled={busy} onClick={() => withdraw(application)}>Withdraw application</button></>}
         </article>)}</div> : <div className="panel empty">{applications.length ? 'No applications match these filters.' : 'No applications yet.'}</div>}

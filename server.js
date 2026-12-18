@@ -241,7 +241,7 @@ app.get('/api/admin/export', requireRole('admin'), route(async (req, res) => {
 }));
 
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
-  const [users, jobs, applications, counts, daily] = await Promise.all([
+  const [users, jobs, applications, counts, daily, stages, topJobs] = await Promise.all([
     pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
     pool.query(`${adminJobs} ORDER BY j.created_at DESC LIMIT 20`),
     pool.query(`${adminApplications} ORDER BY a.created_at DESC LIMIT 5`),
@@ -260,8 +260,14 @@ app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => 
       (SELECT count(*)::int FROM jobs WHERE created_at >= start_at AND created_at < end_at) AS jobs,
       (SELECT count(*)::int FROM applications WHERE created_at >= start_at AND created_at < end_at) AS applications
     FROM bounds ORDER BY day`),
+    pool.query(`SELECT status, count(*)::int AS count FROM applications GROUP BY status ORDER BY status`),
+    pool.query(`SELECT j.id,j.title,j.company,count(a.id)::int AS applications,
+      count(a.id) FILTER (WHERE a.status='interview')::int AS interviews,
+      count(a.id) FILTER (WHERE a.status='shortlisted')::int AS shortlisted
+      FROM jobs j LEFT JOIN applications a ON a.job_id=j.id
+      GROUP BY j.id ORDER BY applications DESC,j.created_at DESC LIMIT 6`),
   ]);
-  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows });
+  res.json({ users: users.rows, jobs: jobs.rows, applications: applications.rows, counts: counts.rows[0], daily: daily.rows, stages: stages.rows, topJobs: topJobs.rows });
 }));
 app.get('/api/admin/applications/:id', requireRole('admin'), route(async (req, res) => {
   const { rows } = await pool.query(`SELECT a.*,j.title,j.company,j.location,j.description,j.required_skills,j.preferred_skills,
@@ -402,9 +408,40 @@ async function openJob(jobId) {
 app.get('/api/resumes/:id/improvement', requireRole('candidate'), route(async (req, res) => {
   const resume = await ownedResume(req, req.params.id);
   const job = await openJob(req.query.jobId);
-  const { suggestions, missingSkills, report } = improvementSuggestions(resume.extracted_text, job);
+  const { suggestions, guidance, health, missingSkills, report } = improvementSuggestions(resume.extracted_text, job);
   const { rows: versions } = await pool.query('SELECT id,title,job_id,accepted_ids,created_at FROM resume_versions WHERE resume_id=$1 AND candidate_id=$2 ORDER BY created_at DESC', [resume.id, req.user.id]);
-  res.json({ originalText: resume.extracted_text, suggestions, missingSkills, baselineReport: report, versions });
+  res.json({ originalText: resume.extracted_text, suggestions, guidance, health, missingSkills, baselineReport: report, versions });
+}));
+app.get('/api/resumes/:id/improvement-report', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.params.id);
+  const job = await openJob(req.query.jobId);
+  const review = improvementSuggestions(resume.extracted_text, job);
+  const filename = `${path.basename(resume.original_name, path.extname(resume.original_name)).replace(/[^a-z0-9-_ ]/gi, '').trim().replace(/\s+/g, '-') || 'CV'}-review.pdf`;
+  const buffer = await new Promise((resolve, reject) => {
+    const document = new PDFDocument({ margin: 54, info: { Title: 'HireSmart CV review', Author: 'HireSmart' } });
+    const chunks = [];
+    document.on('data', (chunk) => chunks.push(chunk));
+    document.on('end', () => resolve(Buffer.concat(chunks)));
+    document.on('error', reject);
+    document.font('Helvetica-Bold').fontSize(20).fillColor('#17394f').text('HireSmart CV review');
+    document.moveDown(.35).font('Helvetica').fontSize(11).fillColor('#586e80').text(resume.original_name);
+    document.moveDown(1).font('Helvetica-Bold').fontSize(13).fillColor('#17394f').text(job ? `Match with ${job.title}` : 'Structure and readability');
+    if (review.report) document.font('Helvetica').fontSize(12).fillColor('#087466').text(`Documented skill match: ${review.report.score}%`);
+    document.moveDown(.7).font('Helvetica-Bold').fontSize(13).fillColor('#17394f').text('CV health');
+    document.font('Helvetica').fontSize(10.5).fillColor('#3c586d').text(`Words extracted: ${review.health.words}`);
+    document.text(`Contact information: ${review.health.hasEmail ? 'Found' : 'Needs review'}`);
+    document.text(`Section headings: ${review.health.headings}`);
+    document.text(`Bullet points: ${review.health.bullets}`);
+    document.text(`Measurable evidence: ${review.health.measurable ? 'Found' : 'Needs review'}`);
+    if (review.guidance.length) {
+      document.moveDown(.7).font('Helvetica-Bold').fontSize(13).fillColor('#17394f').text('What to improve next');
+      review.guidance.forEach((item) => document.moveDown(.35).font('Helvetica-Bold').fontSize(10.5).fillColor(item.priority === 'high' ? '#976b0e' : '#087466').text(`${item.priority.toUpperCase()} · ${item.title}`).font('Helvetica').fillColor('#3c586d').text(item.detail));
+    }
+    if (review.missingSkills.length) document.moveDown(.7).font('Helvetica-Bold').fontSize(13).fillColor('#17394f').text('Job phrases to review').font('Helvetica').fontSize(10.5).fillColor('#3c586d').text(review.missingSkills.join(', '));
+    document.moveDown(1).font('Helvetica-Oblique').fontSize(9).fillColor('#71818d').text('HireSmart checks written evidence only. Add skills, numbers, and achievements only when they are true.');
+    document.end();
+  });
+  res.type('application/pdf').attachment(filename).send(buffer);
 }));
 app.post('/api/resumes/:id/versions', requireRole('candidate'), route(async (req, res) => {
   const resume = await ownedResume(req, req.params.id);

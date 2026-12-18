@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UsersRound, BriefcaseBusiness, FileText, ArrowUpRight, ArrowRight, RefreshCw, Search, ShieldCheck, ChevronRight, Download, X, CalendarDays, Mail, Clock, StickyNote, Activity, ExternalLink } from 'lucide-react';
+import { UsersRound, BriefcaseBusiness, FileText, ArrowUpRight, ArrowRight, RefreshCw, Search, ShieldCheck, ChevronRight, Download, X, CalendarDays, Mail, Clock, StickyNote, Activity, ExternalLink, BarChart3, TrendingUp } from 'lucide-react';
 import { Sidebar } from './Identity';
 import './admin.css';
 
@@ -81,6 +81,23 @@ function AdminApplicationDetail({ detail, onClose }) {
       </div>
     </aside>
   </div>;
+}
+
+function AdminAnalytics({ data }) {
+  const stageLabels = { applied: 'Applied', reviewing: 'In review', interview: 'Interview', shortlisted: 'Shortlisted', rejected: 'Not selected' };
+  const stageRows = Object.fromEntries((data.stages || []).map((item) => [item.status, item.count]));
+  const maxDaily = Math.max(1, ...(data.daily || []).map((item) => item.applications));
+  const totalApplications = data.counts.applications || 0;
+  const interviewed = stageRows.interview || 0;
+  const shortlisted = stageRows.shortlisted || 0;
+  return <section className="ad-analytics">
+    <header className="ad-analytics-heading"><div><span className="ad-kicker"><BarChart3 size={15}/> OPERATIONS SIGNALS</span><h2>Hiring analytics</h2><p>See where applications are moving and which roles need attention.</p></div><span className="ad-analytics-updated"><TrendingUp size={16}/> Live from your workspace</span></header>
+    <div className="ad-analytics-grid">
+      <article className="ad-analytics-card ad-funnel-card"><div className="ad-analytics-card-heading"><div><span>Application funnel</span><strong>{totalApplications ? `${Math.round((shortlisted / totalApplications) * 100)}%` : '—'}</strong></div><small>shortlisted rate</small></div><div className="ad-funnel-list">{Object.entries(stageLabels).map(([key, label]) => <div className="ad-funnel-row" key={key}><span>{label}</span><i><b style={{ width: `${totalApplications ? Math.max(4, (stageRows[key] || 0) / totalApplications * 100) : 4}%` }}/></i><strong>{stageRows[key] || 0}</strong></div>)}</div></article>
+      <article className="ad-analytics-card"><div className="ad-analytics-card-heading"><div><span>Application activity</span><strong>{interviewed}</strong></div><small>interviews scheduled</small></div><div className="ad-daily-bars" aria-label="Applications received over the last seven days">{(data.daily || []).map((item) => <div key={item.label}><i style={{ height: `${Math.max(8, item.applications / maxDaily * 100)}%` }} title={`${item.label}: ${item.applications} applications`}/><small>{item.label.split(' ')[1]}</small></div>)}</div></article>
+      <article className="ad-analytics-card ad-top-jobs"><div className="ad-analytics-card-heading"><div><span>Roles by demand</span><strong>{data.topJobs?.length || 0}</strong></div><small>published roles</small></div><div className="ad-top-job-list">{(data.topJobs || []).slice(0, 4).map((job) => <div key={job.id}><span><strong>{job.title}</strong><small>{job.company} · {job.applications} {job.applications === 1 ? 'application' : 'applications'}</small></span><b>{job.interviews} interviews</b></div>)}</div></article>
+    </div>
+  </section>;
 }
 
 function Record({ kind, item, open, activity }) {
@@ -180,9 +197,9 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
     [item.name,item.email,item.role].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const total = directory ? records?.total || 0 : matches.length;
   const pending = directory && !records;
-  return <div className={`ad-shell${overview ? ' ad-overview' : ''}`}>
+  return <div className={`ad-shell${overview ? ' ad-overview' : ''}`}><a className="skip-link" href="#main-content">Skip to content</a>
     <Sidebar nav={nav} view={view} navigate={navigate} user={user} logout={onLogout}/>
-    <main className="main-area">
+    <main id="main-content" className="main-area">
       <header className="ad-top"><ShieldCheck size={21}/> Admin <ChevronRight size={16}/><strong>{title}</strong><TextSizeControl/></header>
       <div className="ad-body">
         <div className={`ad-heading${overview ? ' ad-overview-heading' : ''}`}>
@@ -194,6 +211,7 @@ export default function AdminPanel({ user, onLogout, api, TextSizeControl }) {
         {error && <p className="error banner" role="alert">{error}</p>}
         {data && (overview ? <>
           <div className="ad-metrics">{nav.slice(1).map(([kind,label]) => <Metric key={kind} {...{kind,label,data,navigate}}/>)}</div>
+          <AdminAnalytics data={data}/>
           <section className="ad-jobs-section">
             <header><div><h2>Job performance</h2><p>{data.counts.jobs} published {data.counts.jobs === 1 ? 'role' : 'roles'} · Applications received for each role</p></div><button onClick={() => navigate('jobs')}>View all jobs <ArrowRight size={17}/></button></header>
             {data.jobs.length > 0 && <AdminTable kind="jobs" rows={data.jobs} showApplicants={showApplicants} openApplication={openApplication}/>}
