@@ -38,6 +38,7 @@ The API runs at [http://localhost:8000/api/health](http://localhost:8000/api/hea
 1. As a recruiter, post a job with required and preferred skills.
 2. As a candidate, upload a readable PDF or DOCX CV (up to 5 MB).
 3. Choose the job and CV in **CV match studio** to inspect the evidence report, then apply.
+   Open **Improve my CV** to review wording suggestions, edit a separate draft, and save versions. Download a saved version as PDF, DOCX, or text and rerun its job match.
 4. As a recruiter, open **Candidate pipeline** to review the application and update its stage.
 
 Candidates choose whether to share the uploaded CV with each recruiter when applying, and can change that choice later from **Applications**. A recruiter can read or download a CV only while that application grants access. Recruiters can edit job details, and can edit skill requirements until the first application arrives. The pipeline has job and stage filters.
@@ -49,6 +50,8 @@ When posting a job, add required and preferred skills one at a time using the **
 For a local admin dashboard, set `ENABLE_DEMO_ADMIN=true` in `.env` and restart the API. Sign in with `admin@hiresmart.local` and `HireSmartAdmin!2026`. This fixed demo account can view live user, job, and application summaries. It cannot be created through registration or used when `NODE_ENV=production`. Do not expose the demo server to the public internet.
 
 The matcher looks for skill phrases in extracted CV text. It uses extra context checks for ambiguous names such as Go, R, and C, but it can still miss relevant experience or find incidental mentions. Review the source lines and the whole application before making a decision. Scanned image PDFs need OCR and are not supported yet.
+
+CV improvement uses simple, source-based wording rules. It does not use a generative AI model and does not add skills, results, or numbers. Missing job skills appear for you to consider; add them only when you have real experience. Check every claim before saving. The original upload and existing applications are unchanged. Exports use a clean text layout rather than the original CV's formatting. To use an improved version in a new application, download it and upload it as a new CV.
 
 Run `npm run evaluate:matcher` to see precision and recall on the small synthetic example set in `test/fixtures/match-cases.json`. This checks common false matches; it is not a validation study with real candidate CVs.
 
@@ -81,6 +84,7 @@ npm start
 | `server.js` | Express API and production hosting |
 | `api/db.js` | PostgreSQL tables and connection |
 | `api/match.js` | Explainable skill matching |
+| `api/improve.js` | Source-based CV wording suggestions |
 | `test/` | Matcher tests |
 | `storage/` | Private uploaded CVs; ignored by Git |
 

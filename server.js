@@ -11,6 +11,9 @@ const { promisify } = require('node:util');
 const { execFile } = require('node:child_process');
 const { pool, initDb } = require('./api/db');
 const { matchResume } = require('./api/match');
+const { improvementSuggestions } = require('./api/improve');
+const PDFDocument = require('pdfkit');
+const { Document, Packer, Paragraph } = require('docx');
 const { createThrottle } = require('./api/throttle');
 
 const app = express();
@@ -41,7 +44,7 @@ async function cleanupExpiredResumes() {
 }
 
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '128kb' }));
 app.use('/api', (req, res, next) => {
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && req.get('origin')) {
     const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`, 'http://localhost:5173', 'http://127.0.0.1:5173', process.env.APP_ORIGIN].filter(Boolean));
@@ -311,11 +314,75 @@ async function ownedResume(req, resumeId) {
   if (!rows[0]) throw fail(404, 'CV not found');
   return rows[0];
 }
+async function openJob(jobId) {
+  if (!jobId) return null;
+  const { rows } = await pool.query("SELECT * FROM jobs WHERE id=$1 AND status='open'", [jobId]);
+  if (!rows[0]) throw fail(404, 'Job not found');
+  return rows[0];
+}
+app.get('/api/resumes/:id/improvement', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.params.id);
+  const job = await openJob(req.query.jobId);
+  const { suggestions, missingSkills, report } = improvementSuggestions(resume.extracted_text, job);
+  const { rows: versions } = await pool.query('SELECT id,title,job_id,accepted_ids,created_at FROM resume_versions WHERE resume_id=$1 AND candidate_id=$2 ORDER BY created_at DESC', [resume.id, req.user.id]);
+  res.json({ originalText: resume.extracted_text, suggestions, missingSkills, baselineReport: report, versions });
+}));
+app.post('/api/resumes/:id/versions', requireRole('candidate'), route(async (req, res) => {
+  const resume = await ownedResume(req, req.params.id);
+  const job = await openJob(req.body?.jobId);
+  const editedText = req.body?.editedText;
+  const acceptedIds = req.body?.acceptedIds;
+  if (req.body?.confirmed !== true) throw fail(400, 'Confirm that every claim in this CV is accurate');
+  if (typeof editedText !== 'string' || editedText.trim().length < 50 || editedText.length > 100000) throw fail(400, 'Draft must contain 50 to 100,000 characters');
+  if (!Array.isArray(acceptedIds) || acceptedIds.length > 12 || acceptedIds.some((id) => typeof id !== 'string')) throw fail(400, 'Invalid suggestions');
+  const known = new Set(improvementSuggestions(resume.extracted_text, job).suggestions.map((item) => item.id));
+  if (acceptedIds.some((id) => !known.has(id))) throw fail(400, 'Invalid suggestions');
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
+  const { rows } = await pool.query(`INSERT INTO resume_versions(id,resume_id,candidate_id,job_id,title,edited_text,accepted_ids)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,resume_id,job_id,title,edited_text,accepted_ids,created_at`,
+  [crypto.randomUUID(), resume.id, req.user.id, job?.id || null, title || `CV draft ${new Date().toLocaleDateString('en-CA')}`, editedText.trim(), acceptedIds]);
+  res.status(201).json({ version: rows[0], report: job ? matchResume(job, editedText) : null });
+}));
+app.get('/api/resume-versions/:id', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query('SELECT id,resume_id,job_id,title,edited_text,accepted_ids,created_at FROM resume_versions WHERE id=$1 AND candidate_id=$2', [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'CV draft not found');
+  res.json({ version: rows[0] });
+}));
+app.get('/api/resume-versions/:id/export', requireRole('candidate'), route(async (req, res) => {
+  const { rows } = await pool.query('SELECT title,edited_text FROM resume_versions WHERE id=$1 AND candidate_id=$2', [req.params.id, req.user.id]);
+  if (!rows[0]) throw fail(404, 'CV draft not found');
+  const format = req.query.format;
+  if (!['pdf', 'docx', 'txt'].includes(format)) throw fail(400, 'Choose PDF, DOCX, or text');
+  const name = rows[0].title.replace(/[^a-z0-9-_ ]/gi, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'CV-draft';
+  let buffer;
+  if (format === 'pdf') {
+    buffer = await new Promise((resolve, reject) => {
+      const document = new PDFDocument({ margin: 54 });
+      const chunks = [];
+      document.on('data', (chunk) => chunks.push(chunk));
+      document.on('end', () => resolve(Buffer.concat(chunks)));
+      document.on('error', reject);
+      document.font('Helvetica').fontSize(11).lineGap(5).text(rows[0].edited_text);
+      document.end();
+    });
+  } else if (format === 'docx') {
+    const document = new Document({ sections: [{ children: rows[0].edited_text.split(/\r?\n/).map((line) => new Paragraph({ text: line || ' ', spacing: { after: 100 } })) }] });
+    buffer = await Packer.toBuffer(document);
+  } else buffer = Buffer.from(rows[0].edited_text, 'utf8');
+  res.type(format === 'pdf' ? 'application/pdf' : format === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain; charset=utf-8');
+  res.attachment(`${name}.${format}`).send(buffer);
+}));
 app.post('/api/matches', requireRole('candidate'), route(async (req, res) => {
   const resume = await ownedResume(req, req.body?.resumeId);
   const { rows } = await pool.query("SELECT * FROM jobs WHERE id=$1 AND status='open'", [req.body?.jobId]);
   if (!rows[0]) throw fail(404, 'Job not found');
-  res.json({ report: matchResume(rows[0], resume.extracted_text) });
+  let text = resume.extracted_text;
+  if (req.body?.versionId) {
+    const { rows: versions } = await pool.query('SELECT edited_text FROM resume_versions WHERE id=$1 AND resume_id=$2 AND candidate_id=$3', [req.body.versionId, resume.id, req.user.id]);
+    if (!versions[0]) throw fail(404, 'CV draft not found');
+    text = versions[0].edited_text;
+  }
+  res.json({ report: matchResume(rows[0], text) });
 }));
 app.post('/api/applications', requireRole('candidate'), route(async (req, res) => {
   const resume = await ownedResume(req, req.body?.resumeId);

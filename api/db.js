@@ -38,6 +38,15 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       UNIQUE (job_id, candidate_id)
     );
+    CREATE TABLE IF NOT EXISTS resume_versions (
+      id UUID PRIMARY KEY, resume_id UUID NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
+      candidate_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+      title TEXT NOT NULL, edited_text TEXT NOT NULL,
+      accepted_ids TEXT[] NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS resume_versions_resume_idx ON resume_versions(resume_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS jobs_status_created_idx ON jobs(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS applications_candidate_idx ON applications(candidate_id);
     CREATE INDEX IF NOT EXISTS applications_job_idx ON applications(job_id);
