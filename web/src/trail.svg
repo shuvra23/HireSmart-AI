@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 760 710">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#c5ebe5"/><stop offset=".48" stop-color="#fff1c6"/></linearGradient>
+  <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ff9061"/><stop offset="1" stop-color="#ffd48b"/></linearGradient>
+  <linearGradient id="hill" x2=".8" y2="1"><stop stop-color="#64c6a1"/><stop offset="1" stop-color="#007569"/></linearGradient>
+  <path id="pine" d="M0 0l-10 39 5-3-12 29 7-4-13 32 9-4-15 33 25-4v16h8v-16l25 4-16-35 10 6-14-33 8 5-12-30 6 4Z"/>
+  <path id="bird" d="M0 0q16 0 24 12Q32 1 47 3Q31 6 24 17Q14 5 0 0"/>
+  <filter id="paper"><feTurbulence baseFrequency=".47" numOctaves="3" stitchTiles="stitch"/></filter>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h760v710H0z"/>
+ <circle fill="url(#sun)" cx="522" cy="204" r="105"/>
+ <path fill="#fff9e4" d="M0 144h274q-15-14-57-13-19-28-62-20-47-60-105-12-27-3-50 8M760 181H547q20-12 52-13 21-26 48-15 42-51 113-25"/>
+ <g fill="#12454a"><use href="#bird" transform="translate(287 92) rotate(-12)"/><use href="#bird" transform="translate(355 65) scale(.62)"/><use href="#bird" transform="translate(361 115) rotate(-16) scale(.48)"/></g>
+ <path fill="#a0cec1" d="M0 178l86 36 23-6 106 61 101-33 40 6 119-42 95 45 190-67v300H0"/>
+ <path fill="#60aba0" d="M0 223q70-7 179 39t185 42l142-46 63 7 191-60v250H0"/>
+ <path fill="#318b82" d="M760 242C593 233 555 350 188 356v120h572"/>
+ <path fill="#16726c" d="M0 245C138 246 228 343 509 380L0 520"/>
+ <path fill="#88d2a3" d="M0 367Q225 301 462 380L0 573"/>
+ <path fill="url(#hill)" d="M760 316C553 285 493 397 202 437L0 498v215h760"/>
+ <path fill="#105958" d="M0 396Q282 455 634 710H0"/>
+ <path fill="#004c4c" d="M760 428C661 485 535 469 255 710H760"/>
+ <path fill="#fff0c1" d="M343 362C665 395 216 412 267 476C309 527 668 515 489 710H266C645 498 232 578 231 478C230 401 627 399 343 362"/>
+ <g fill="#186260"><use href="#pine" transform="translate(605 273) scale(.46)"/><use href="#pine" transform="translate(635 233) scale(.73)"/><use href="#pine" transform="translate(677 253) scale(.5)"/></g>
+ <g fill="#073e43"><use href="#pine" transform="translate(91 253) scale(1.56)"/><use href="#pine" transform="translate(154 329) scale(1.04)"/><use href="#pine" transform="translate(16 282) scale(1.9)"/><use href="#pine" transform="translate(702 286) scale(1.94)"/><use href="#pine" transform="translate(625 398) scale(1.13)"/>
+ <path d="M0 441Q174 458 267 710H0M760 470Q633 523 546 710H760"/></g>
+ <path stroke="#133f43" stroke-width="5" d="M345 363v-97"/><path fill="#ff754d" d="M347 268q19-12 37-3t40-1l-3 39q-20 10-38 2t-36 3"/>
+ <path filter="url(#paper)" opacity=".16" d="M0 0h760v710H0z"/>
+</svg>
