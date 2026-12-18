@@ -88,3 +88,12 @@ button.ad-record:hover strong {color:var(--tone)}
 }
 
 @media(prefers-reduced-motion:reduce) {.ad-shell button {transition:none}}
+
+.ad-count {display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:.87rem;margin-top:4px}
+.ad-job,.ad-pages {border-bottom:1px solid var(--rule)}
+.ad-job>div {margin-right:auto}
+.ad-job span {color:var(--slate)}
+.ad-body .ad-pages {border-top:1px solid var(--rule);border-bottom:none}
+.ad-body .ad-pages button:disabled {color:var(--slate);opacity:.6;cursor:default;text-decoration:none}
+.ad-metric {grid-template-rows:auto auto 1fr;align-content:start}
+@media(max-width:720px) {.ad-metric {grid-template-rows:auto}}

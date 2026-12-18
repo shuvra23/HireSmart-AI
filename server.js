@@ -187,16 +187,39 @@ app.post('/api/auth/reset-password', route(async (req, res) => {
   finally { client.release(); }
 }));
 
+const adminJobs = `SELECT j.id,j.title,j.company,j.location,j.status,j.created_at,u.name AS recruiter_name,
+  (SELECT count(*)::int FROM applications a WHERE a.job_id=j.id) AS application_count
+  FROM jobs j JOIN users u ON u.id=j.recruiter_id`;
+const adminApplications = `SELECT a.id,a.job_id,a.status,a.created_at,j.title,j.company,
+  u.name AS candidate_name,u.email AS candidate_email
+  FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id`;
+
+app.get('/api/admin/records', requireRole('admin'), route(async (req, res) => {
+  const { kind, search = '', status = '', job = '' } = req.query;
+  const page = Number(req.query.page || 1);
+  if (!['jobs', 'applications'].includes(kind) || !Number.isSafeInteger(page) || page < 1 || page > 100000000 ||
+      [search, status, job].some(value => typeof value !== 'string' || value.length > 500)) {
+    throw fail(400, 'Invalid directory filters');
+  }
+  const jobs = kind === 'jobs';
+  const fields = jobs ? 'location,recruiter_name' : 'candidate_name,candidate_email';
+  const { rows } = await pool.query(`SELECT records.*, count(*) OVER()::int AS total
+    FROM (${jobs ? adminJobs : adminApplications}) records
+    WHERE ($1 = '' OR status = $1)
+      AND strpos(lower(concat_ws(' ',title,company,${fields},status)),lower($2)) > 0
+      AND ($3::uuid IS NULL OR ${jobs ? 'id' : 'job_id'} = $3)
+    ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET $4`, [status, search.trim(), job || null, (page-1)*20]);
+  res.json({ items: rows, total: rows[0]?.total || 0 });
+}));
+
 app.get('/api/admin/overview', requireRole('admin'), route(async (_req, res) => {
   const [users, jobs, applications, counts, daily] = await Promise.all([
     pool.query("SELECT id,name,email,role,created_at FROM users WHERE role <> 'admin' ORDER BY created_at DESC LIMIT 100"),
-    pool.query(`SELECT j.id,j.title,j.company,j.location,j.status,j.created_at,u.name AS recruiter_name
-      FROM jobs j JOIN users u ON u.id=j.recruiter_id ORDER BY j.created_at DESC LIMIT 100`),
-    pool.query(`SELECT a.id,a.status,a.created_at,j.title,j.company,u.name AS candidate_name
-      FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.candidate_id
-      ORDER BY a.created_at DESC LIMIT 100`),
+    pool.query(`${adminJobs} ORDER BY j.created_at DESC LIMIT 5`),
+    pool.query(`${adminApplications} ORDER BY a.created_at DESC LIMIT 5`),
     pool.query(`SELECT (SELECT count(*) FROM users WHERE role <> 'admin')::int AS users,
-      (SELECT count(*) FROM jobs)::int AS jobs, (SELECT count(*) FROM applications)::int AS applications`),
+      (SELECT count(*) FROM jobs)::int AS jobs, (SELECT count(*) FROM applications)::int AS applications,
+      (SELECT count(DISTINCT candidate_id) FROM applications)::int AS applicants`),
     pool.query(`WITH days AS (
       SELECT (now() AT TIME ZONE 'UTC')::date - offset_days AS day
       FROM generate_series(0, 6) AS offset_days
