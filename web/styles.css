@@ -61,16 +61,18 @@ input::file-selector-button{border:none;border-radius:8px;background:var(--mint)
 .loading-page{display:grid;place-items:center;min-height:100vh}
 
 /* Account access */
-.auth-page{background:#fff;display:grid;grid-template-columns:1fr 1fr;min-height:100svh;padding:20px}
+.auth-page{background:#f3f8f6;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(420px,.9fr);gap:clamp(24px,5vw,86px);min-height:100svh;padding:18px}
 .brand{display:flex;align-items:center;gap:11px;font-size:29px;letter-spacing:-.055em}
-.landscape{border-radius:26px;padding:clamp(32px,4vw,78px);background:#c5ebe5 url('./src/trail.svg') center bottom/100% auto no-repeat;position:relative;isolation:isolate;overflow:hidden}
-.landscape:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#e4f6ee,#c5ebe5 22%,transparent 40%)}
-.pitch{font-size:clamp(44px,min(5.2vw,8vh),96px);line-height:1.07;letter-spacing:-.06em;margin-top:clamp(42px,8vh,100px)}
-.pitch em{font-family:Georgia,serif;font-size:1.14em;color:#006356;letter-spacing:-.055em;font-weight:normal}
-.auth-card{width:min(470px,83%);margin:auto;padding:38px 0}
+.landscape{border-radius:26px;padding:clamp(32px,4vw,78px);background:#103c39 url('./src/hiring-team.jpg') center/cover no-repeat;position:relative;isolation:isolate;overflow:hidden}
+.landscape:before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,#082b2ccc 0%,#082b2c55 35%,#082b2ca8 100%),linear-gradient(90deg,#082b2c99 0%,transparent 70%)}
+.landscape>*{position:relative;z-index:1}
+.landscape .brand{color:white}
+.pitch{color:white;font-size:clamp(44px,min(5.2vw,8vh),96px);line-height:1.07;letter-spacing:-.06em;margin-top:clamp(42px,8vh,100px);text-shadow:0 3px 24px #082b2c66}
+.pitch em{font-family:Georgia,serif;font-size:1.14em;color:#a9f0d5;letter-spacing:-.055em;font-weight:normal}
+.auth-card{width:min(500px,100%);margin:auto;padding:44px clamp(28px,4vw,58px);background:#fff;border:1px solid #dbe8e4;border-radius:26px;box-shadow:0 20px 48px #123b3512,0 3px 8px #123b3508}
 .auth-card>.brand{display:none}
-.auth-card h1{font-size:clamp(35px,3.2vw,44px)}
-.auth-card .muted{margin:12px 0 28px;font-size:18px}
+.auth-card h1{font-size:clamp(35px,3.2vw,48px);color:#123b3a}
+.auth-card .muted{margin:12px 0 28px;font-size:17px}
 .segmented{display:flex;background:#edf3f3;border-radius:14px;padding:5px;margin-bottom:26px}
 .segmented button{flex:1;min-height:46px;color:var(--muted);border-radius:10px}
 .segmented button:hover,.segmented .selected{color:var(--green);background:white;box-shadow:0 2px 6px #14343d17}
