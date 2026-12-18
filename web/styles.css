@@ -508,3 +508,38 @@ html[data-font-size="large"] .candidate-job-main h3{font-size:29px}
 html[data-font-size="larger"] .candidate-job-main h3{font-size:31px}
 @media(max-width:1100px){.candidate-jobs-grid{grid-template-columns:minmax(0,1fr)}.jobs-side-panel{grid-template-columns:repeat(2,minmax(0,1fr))}.jobs-match-card{grid-row:span 2}}
 @media(max-width:720px){.candidate-jobs-page{gap:14px}.jobs-page-header{align-items:flex-start}.jobs-page-header h1{font-size:30px}.jobs-page-header p{font-size:15px}.jobs-page-header .button{min-height:42px;padding:8px 10px;font-size:13px}.jobs-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.jobs-overview-stat{min-height:94px;padding:12px;gap:9px}.jobs-overview-stat>span{width:36px;height:36px}.jobs-overview-stat small{font-size:12px}.jobs-overview-stat strong{font-size:23px}.jobs-overview-stat p{font-size:11px}.jobs-list-panel{padding:14px}.jobs-list-header{align-items:stretch;flex-direction:column;gap:11px}.jobs-list-header h2{font-size:21px}.jobs-search{width:100%}.candidate-job-card{align-items:stretch;flex-direction:column;gap:14px;padding:16px}.candidate-job-main h3{font-size:21px}.candidate-job-actions{justify-items:stretch}.candidate-job-actions .button{justify-content:center}.jobs-side-panel{grid-template-columns:1fr}.jobs-match-card{grid-row:auto}}
+
+/* Admin overview and directories */
+.page-content.admin-content{width:96%;max-width:1720px}
+.admin-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+.admin-overview-grid>.panel{padding:23px}
+.admin-panel-heading,.admin-records-header{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.admin-panel-heading h2,.admin-records-header h2{color:#173f5b;font:800 24px/1.2 var(--title);letter-spacing:-.035em}
+.admin-panel-heading p,.admin-records-header p{margin-top:5px;color:#587084;font-size:15px}
+.admin-panel-heading .text-link{white-space:nowrap}
+.admin-user-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #e5ebef}
+.admin-user-row:first-of-type{margin-top:17px}
+.admin-user-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:#eaf2ff;color:#285b96;font-size:14px;font-weight:800}
+.admin-user-row:nth-child(odd) .admin-user-avatar{background:#efeaff;color:#614caf}
+.admin-user-copy{display:grid;gap:3px;min-width:0}.admin-user-copy strong{overflow:hidden;color:#203f57;text-overflow:ellipsis;white-space:nowrap;font-size:16px}.admin-user-copy small{overflow:hidden;color:#60778b;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.admin-user-date{color:#60778b;font-size:14px;white-space:nowrap}
+.admin-role-recruiter{background:#e4efff;color:#285b96}.admin-role-candidate{background:#e3f5ed;color:#147451}
+.admin-live-mark{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:20px;background:#e8f6ee;color:#26734e;font-size:13px;font-weight:700;white-space:nowrap}
+.admin-live-mark i{width:8px;height:8px;border-radius:50%;background:#25a568}
+.admin-activity-list{margin-top:16px}
+.admin-activity-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto 18px;align-items:center;gap:12px;width:100%;padding:13px 0;text-align:left;border-top:1px solid #e5ebef}
+.admin-activity-row:hover .admin-activity-copy strong{color:#245f9a}.admin-activity-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#eaf2ff;color:#2866a5}.admin-activity-icon.applications{background:#efeaff;color:#604bb3}
+.admin-activity-copy{display:grid;gap:4px;min-width:0}.admin-activity-copy strong{color:#24465f;font-size:15px}.admin-activity-copy small{overflow:hidden;color:#647a8d;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.admin-activity-meta{display:grid;justify-items:end;gap:5px}.admin-activity-meta small{color:#63798b;font-size:13px;white-space:nowrap}.admin-activity-meta .status-pill{font-size:12px;padding:4px 9px}
+.admin-activity-arrow{color:#63809a}
+.admin-empty{padding:35px 15px;text-align:center;color:#64798c;font-size:15px}
+.admin-records-panel{padding:24px}
+.admin-records-header{padding-bottom:17px;border-bottom:1px solid #e3ebef}
+.admin-records-header .section-eyebrow{color:#5369ae;font-size:12px;letter-spacing:.1em}
+.admin-records-header h2{margin-top:4px;font-size:28px}
+.admin-search{display:flex;align-items:center;gap:9px;width:min(370px,45%);padding:0 12px;border:1px solid #cbd9e4;border-radius:11px;color:#657c90}
+.admin-search:focus-within{border-color:#3476b6;box-shadow:0 0 0 3px #3476b61b}
+.admin-search input:not([type=checkbox]){min-height:44px;margin:0;padding:8px 0;border:0;box-shadow:none;font-size:16px}
+.admin-list{margin-top:3px}.admin-row{padding:17px 0;border-color:#e5ebef}.admin-row strong{color:#203f57;font-size:16px}.admin-row p{margin-top:4px;color:#5b7184;font-size:14px}.admin-row-meta .status-pill{font-size:14px}
+@media(max-width:1000px){.admin-overview-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.page-content.admin-content{width:94%;margin:20px auto}.admin-overview-grid>.panel,.admin-records-panel{padding:16px}.admin-panel-heading{align-items:flex-start}.admin-panel-heading h2{font-size:21px}.admin-panel-heading p{font-size:13px}.admin-panel-heading .text-link{font-size:13px}.admin-user-row{grid-template-columns:38px minmax(0,1fr) auto;gap:9px}.admin-user-avatar{width:36px;height:36px}.admin-user-date{display:none}.admin-user-copy strong{font-size:14px}.admin-user-copy small{font-size:12px}.admin-user-row .status-pill{font-size:12px;padding:5px 8px}.admin-activity-row{grid-template-columns:36px minmax(0,1fr) auto;gap:9px}.admin-activity-icon{width:34px;height:34px}.admin-activity-arrow{display:none}.admin-activity-meta small{font-size:11px}.admin-activity-meta .status-pill{font-size:11px}.admin-records-header{align-items:stretch;flex-direction:column}.admin-search{width:100%;max-width:none}.admin-row{align-items:flex-start}.admin-row-meta{align-items:flex-end;flex-direction:column}.admin-row p{overflow-wrap:anywhere}}
